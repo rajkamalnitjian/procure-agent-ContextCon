@@ -1,0 +1,91 @@
+:root {
+  --bg: #f7f7f5;
+  --panel: #ffffff;
+  --ink: #1d1d1b;
+  --muted: #6b6b66;
+  --line: #e4e3de;
+  --accent: #2f5bd3;
+  --good: #1f7a4d;
+  --warn: #a86400;
+  --bad: #b42318;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+h1 { font-size: 1.5rem; margin: 0 0 0.75rem; }
+h2 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+
+.topbar {
+  display: flex; align-items: center; gap: 1.5rem; padding: 0.75rem 1.5rem;
+  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0;
+}
+.brand { font-weight: 700; }
+.topbar nav { display: flex; gap: 1rem; flex: 1; }
+.topbar nav a { color: var(--muted); text-decoration: none; }
+.topbar nav a.active { color: var(--ink); font-weight: 600; }
+.switcher { display: flex; gap: 0.5rem; align-items: center; color: var(--muted); font-size: 0.9rem; }
+
+main { padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
+.narrow { max-width: 720px; }
+.muted { color: var(--muted); }
+.error { color: var(--bad); }
+.row { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
+.row.space { justify-content: space-between; }
+.grid { display: grid; grid-template-columns: 3fr 2fr; gap: 2rem; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+textarea, input, select {
+  font: inherit; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); width: 100%;
+}
+.switcher select { width: auto; }
+button {
+  font: inherit; padding: 0.5rem 0.9rem; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); cursor: pointer; white-space: nowrap;
+}
+button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.link { border: none; background: none; color: var(--accent); padding: 0; text-align: left; }
+.samples { padding-left: 1.1rem; }
+.samples li { margin: 0.4rem 0; }
+
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+th, td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+th { color: var(--muted); font-weight: 500; }
+tr.winner { background: #eef3ff; }
+
+.badge {
+  display: inline-block; margin-left: 0.4rem; padding: 0.1rem 0.5rem; border-radius: 999px;
+  font-size: 0.75rem; text-transform: capitalize; border: 1px solid currentColor;
+}
+.badge.good { color: var(--good); }
+.badge.warn { color: var(--warn); }
+.badge.bad { color: var(--bad); }
+.badge.neutral { color: var(--muted); }
+
+.chat { display: flex; flex-direction: column; gap: 0.5rem; }
+.bubble { padding: 0.6rem 0.8rem; border-radius: 10px; max-width: 85%; white-space: pre-wrap; }
+.bubble.user { align-self: flex-end; background: var(--accent); color: white; }
+.bubble.agent { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.reason { color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; }
+
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--line); }
+.timeline li { padding: 0 0 0.9rem 0.9rem; position: relative; }
+.timeline li::before {
+  content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--muted);
+}
+.timeline li.actor-policy::before { background: var(--accent); }
+.timeline li.actor-user::before { background: var(--good); }
+.timeline li.type-escalated::before, .timeline li.type-policy_block::before,
+.timeline li.type-payment_declined::before, .timeline li.type-card_refused::before { background: var(--bad); }
+.timeline-head { display: flex; justify-content: space-between; font-size: 0.75rem; }
+.actor { font-weight: 600; letter-spacing: 0.04em; }
+.summary { font-size: 0.92rem; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+.brief { white-space: pre-wrap; font-family: inherit; font-size: 0.9rem; background: var(--bg); padding: 0.75rem; border-radius: 8px; }

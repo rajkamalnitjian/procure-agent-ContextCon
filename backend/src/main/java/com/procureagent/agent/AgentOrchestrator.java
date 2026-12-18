@@ -1,0 +1,243 @@
+package com.procureagent.agent;
+
+import com.anthropic.core.JsonValue;
+import com.anthropic.models.messages.ContentBlock;
+import com.anthropic.models.messages.ContentBlockParam;
+import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.Tool;
+import com.anthropic.models.messages.ToolResultBlockParam;
+import com.anthropic.models.messages.ToolUseBlock;
+import com.procureagent.approval.ApprovalService.ApprovalDecided;
+import com.procureagent.audit.AuditService;
+import com.procureagent.common.Json;
+import com.procureagent.intake.IntakeService;
+import com.procureagent.intake.IntakeService.RequesterReplied;
+import com.procureagent.intake.RequestStatus;
+import com.procureagent.llm.ClaudeClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Runs the agent for a request: Claude's tool-use loop when an API key is set, otherwise
+ * the scripted planner. Every tool call is stored as an agent step. A run stops when a tool
+ * pauses (waiting for a person), finishes (escalated), or Claude ends its turn.
+ */
+@Service
+public class AgentOrchestrator {
+    private static final Logger log = LoggerFactory.getLogger(AgentOrchestrator.class);
+
+    private final Map<String, AgentTool> tools;
+    private final ClaudeClient claude;
+    private final StateSummary state;
+    private final ScriptedAgent scripted;
+    private final AgentRunRepository runs;
+    private final AgentStepRepository steps;
+    private final IntakeService intake;
+    private final AuditService audit;
+
+    public AgentOrchestrator(List<AgentTool> tools, ClaudeClient claude, StateSummary state, ScriptedAgent scripted,
+                             AgentRunRepository runs, AgentStepRepository steps, IntakeService intake,
+                             AuditService audit) {
+        this.tools = tools.stream().collect(Collectors.toMap(AgentTool::name, Function.identity()));
+        this.claude = claude;
+        this.state = state;
+        this.scripted = scripted;
+        this.runs = runs;
+        this.steps = steps;
+        this.intake = intake;
+        this.audit = audit;
+    }
+
+    /** How a run ended. */
+    public enum Outcome { WAITING, DONE, FAILED }
+
+    @Async
+    public void startAsync(Long requestId) {
+        run(requestId);
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onRequesterReplied(RequesterReplied e) {
+        run(e.requestId());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onApprovalDecided(ApprovalDecided e) {
+        if (e.approved()) {
+            run(e.requestId());
+        } else {
+            intake.setStatus(e.requestId(), RequestStatus.CANCELLED);
+            audit.record(e.requestId(), "SYSTEM", "REQUEST_CANCELLED", "Request cancelled after rejection",
+                    e.comment(), null);
+        }
+    }
+
+    public List<AgentRun> runsFor(Long requestId) {
+        return runs.findByRequestIdOrderByIdDesc(requestId);
+    }
+
+    public List<AgentStep> stepsFor(Long runId) {
+        return steps.findByRunIdOrderBySeqAsc(runId);
+    }
+
+    /** Runs synchronously. Public so tests and the scripted demo can drive it directly. */
+    public synchronized Outcome run(Long requestId) {
+        if (runs.existsByRequestIdAndStatus(requestId, "RUNNING")) {
+            log.info("Run already in progress for request {}", requestId);
+            return Outcome.WAITING;
+        }
+        AgentRun run = new AgentRun();
+        run.requestId = requestId;
+        run.status = "RUNNING";
+        run.model = claude.enabled() ? claude.props().agentModel() : "scripted";
+        run.startedAt = Instant.now();
+        run = runs.save(run);
+
+        Outcome outcome;
+        try {
+            outcome = claude.enabled() ? claudeLoop(run) : scripted.run(new ToolContext(requestId, run.id), this::call);
+        } catch (RuntimeException e) {
+            log.error("Agent run {} failed", run.id, e);
+            audit.record(requestId, "SYSTEM", "AGENT_ERROR", "The agent hit an error", e.getMessage(), null);
+            call(new ToolContext(requestId, run.id), "escalate_to_human", Map.of(
+                    "reason_code", "OTHER",
+                    "what_blocked", "The agent run failed: " + e.getMessage(),
+                    "suggested_action", "Check the request and retry the agent, or complete it by hand."));
+            outcome = Outcome.FAILED;
+        }
+        run.status = switch (outcome) {
+            case WAITING -> "WAITING";
+            case DONE -> "DONE";
+            case FAILED -> "FAILED";
+        };
+        run.endedAt = Instant.now();
+        runs.save(run);
+        return outcome;
+    }
+
+    /** Executes one tool call and stores it as a step. Never throws: errors go back to the model. */
+    ToolResult call(ToolContext ctx, String name, Map<String, Object> input) {
+        AgentTool tool = tools.get(name);
+        ToolResult result;
+        if (tool == null) {
+            result = ToolResult.error("Unknown tool " + name);
+        } else {
+            try {
+                result = tool.execute(ctx, input == null ? Map.of() : input);
+            } catch (RuntimeException e) {
+                log.warn("Tool {} failed: {}", name, e.getMessage());
+                result = ToolResult.error(name + " failed: " + e.getMessage());
+            }
+        }
+        AgentStep s = new AgentStep();
+        s.runId = ctx.runId();
+        s.seq = steps.findByRunIdOrderBySeqAsc(ctx.runId()).size() + 1;
+        s.toolName = name;
+        s.toolInput = Json.write(input);
+        s.toolOutput = Json.write(result.forModel());
+        s.reason = result.reason();
+        steps.save(s);
+        return result;
+    }
+
+    private Outcome claudeLoop(AgentRun run) {
+        ToolContext ctx = new ToolContext(run.requestId, run.id);
+        var props = claude.props();
+        MessageCreateParams.Builder params = MessageCreateParams.builder()
+                .model(props.agentModel())
+                .maxTokens(4096)
+                .system(AgentPrompt.SYSTEM)
+                .addUserMessage(state.build(run.requestId));
+        tools.values().forEach(t -> params.addTool(toToolDef(t)));
+
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(props.maxSeconds()));
+        int calls = 0;
+        while (true) {
+            if (calls >= props.maxSteps() || Instant.now().isAfter(deadline)) {
+                call(ctx, "escalate_to_human", Map.of(
+                        "reason_code", "OTHER",
+                        "what_blocked", "The agent hit its limit of " + props.maxSteps() + " tool calls or "
+                                + props.maxSeconds() + " seconds without finishing.",
+                        "suggested_action", "Review the decision log and finish the purchase by hand."));
+                return Outcome.DONE;
+            }
+
+            Message reply = claude.create(params.build());
+            run.inputTokens += reply.usage().inputTokens();
+            run.outputTokens += reply.usage().outputTokens();
+            runs.save(run);
+            params.addMessage(reply);
+
+            String text = reply.content().stream().map(ContentBlock::text).flatMap(java.util.Optional::stream)
+                    .map(t -> t.text()).collect(Collectors.joining("\n")).trim();
+            List<ToolUseBlock> uses = reply.content().stream().map(ContentBlock::toolUse)
+                    .flatMap(java.util.Optional::stream).toList();
+
+            if (uses.isEmpty()) {
+                if (!text.isEmpty()) {
+                    intake.addMessage(run.requestId, "AGENT", text);
+                    audit.record(run.requestId, "AGENT", "AGENT_SUMMARY", firstLine(text), text, null);
+                }
+                return Outcome.DONE;
+            }
+            if (!text.isEmpty()) {
+                audit.record(run.requestId, "AGENT", "AGENT_THOUGHT", firstLine(text), text, null);
+            }
+
+            List<ContentBlockParam> results = new ArrayList<>();
+            boolean pause = false;
+            boolean finish = false;
+            for (ToolUseBlock use : uses) {
+                calls++;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> input = use._input().convert(Map.class);
+                ToolResult r = call(ctx, use.name(), input);
+                results.add(ContentBlockParam.ofToolResult(ToolResultBlockParam.builder()
+                        .toolUseId(use.id())
+                        .content(Json.write(r.forModel()))
+                        .isError(r.error())
+                        .build()));
+                pause |= r.pause();
+                finish |= r.finish();
+            }
+            if (pause) return Outcome.WAITING;
+            if (finish) return Outcome.DONE;
+            params.addUserMessageOfContentBlockParams(results);
+        }
+    }
+
+    private static Tool toToolDef(AgentTool t) {
+        Tool.InputSchema.Properties.Builder props = Tool.InputSchema.Properties.builder();
+        t.properties().forEach((k, v) -> props.putAdditionalProperty(k, JsonValue.from(v)));
+        return Tool.builder()
+                .name(t.name())
+                .description(t.description())
+                .inputSchema(Tool.InputSchema.builder().properties(props.build()).required(t.required()).build())
+                .build();
+    }
+
+    private static String firstLine(String text) {
+        String line = text.lines().findFirst().orElse(text);
+        return line.length() > 200 ? line.substring(0, 197) + "..." : line;
+    }
+
+    /** Used by the scripted agent to call tools by name. */
+    @FunctionalInterface
+    public interface ToolCaller {
+        ToolResult call(ToolContext ctx, String name, Map<String, Object> input);
+    }
+}

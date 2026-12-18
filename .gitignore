@@ -1,0 +1,17 @@
+# Secrets
+.env
+*.env.local
+
+# Java
+backend/target/
+*.class
+
+# Node
+web/node_modules/
+web/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
