@@ -1,14 +1,15 @@
 import type { Role } from '../api/types'
+import type { IconName } from '../components/Icon'
 
 /** Pages in the top bar, and who sees them. The backend enforces the same rules on every API call. */
-export const PAGES: { to: string; label: string; roles: Role[] }[] = [
-  { to: '/new', label: 'New request', roles: ['REQUESTER', 'MANAGER'] },
-  { to: '/requests', label: 'Requests', roles: ['REQUESTER', 'MANAGER', 'FINANCE'] },
-  { to: '/approvals', label: 'Approvals', roles: ['MANAGER', 'FINANCE'] },
-  { to: '/supplier', label: 'Supplier inbox', roles: ['SUPPLIER'] },
-  { to: '/orders', label: 'Orders', roles: ['REQUESTER', 'MANAGER', 'FINANCE'] },
-  { to: '/escalations', label: 'Escalations', roles: ['MANAGER', 'FINANCE'] },
-  { to: '/policy', label: 'Policy', roles: ['MANAGER', 'FINANCE'] },
+export const PAGES: { to: string; label: string; icon: IconName; roles: Role[] }[] = [
+  { to: '/new', label: 'New request', icon: 'plus', roles: ['REQUESTER', 'MANAGER'] },
+  { to: '/requests', label: 'Requests', icon: 'list', roles: ['REQUESTER', 'MANAGER', 'FINANCE'] },
+  { to: '/approvals', label: 'Approvals', icon: 'checkCircle', roles: ['MANAGER', 'FINANCE'] },
+  { to: '/supplier', label: 'Supplier inbox', icon: 'inbox', roles: ['SUPPLIER'] },
+  { to: '/orders', label: 'Orders', icon: 'box', roles: ['REQUESTER', 'MANAGER', 'FINANCE'] },
+  { to: '/escalations', label: 'Escalations', icon: 'alert', roles: ['MANAGER', 'FINANCE'] },
+  { to: '/policy', label: 'Policy', icon: 'shield', roles: ['MANAGER', 'FINANCE'] },
 ]
 
 export function canOpen(role: Role | undefined, path: string): boolean {

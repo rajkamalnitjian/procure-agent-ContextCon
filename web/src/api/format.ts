@@ -12,3 +12,9 @@ export function time(iso: string | null | undefined): string {
 export function label(status: string): string {
   return status.toLowerCase().replaceAll('_', ' ')
 }
+
+/** Short date and time, e.g. "19 Dec, 13:05". */
+export function when(iso: string | null | undefined): string {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}

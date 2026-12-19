@@ -79,6 +79,7 @@ export interface ApprovalTask {
 }
 
 export interface PurchaseOrder {
+  updatedAt?: string
   id: number
   requestId: number
   supplierId: number
