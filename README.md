@@ -28,9 +28,20 @@ Requester ──► Agent (Claude tool use) ──► Suppliers (catalog + negot
 Order lifecycle: `SUBMITTED → CLARIFYING ↔ → SOURCING → NEGOTIATING → POLICY_CHECK → (AWAITING_APPROVAL) →
 PAYING → ORDER_PLACED → DELIVERED`, or `ESCALATED` / `CANCELLED`.
 
+## Roles and access
+
+Pick who you are in the **Signed in as** switcher. The UI sends that user with every API call (`X-User-Id`), and the backend checks the role and the owner on every endpoint, so hiding a page is not the only guard.
+
+| Role | Users | Pages | Can see |
+|---|---|---|---|
+| Requester | Arjun (ENG), Neha (OPS) | New request, Requests, Orders | Only their own requests and orders |
+| Manager | Meera (ENG), Rohan (OPS) | New request, Requests, Approvals, Orders, Escalations, Policy | Their cost center; approves only tasks assigned to them |
+| Finance | Kavya | Requests, Approvals, Orders, Escalations, Policy | Everything; resolves escalations; only role allowed on the payments API |
+| Supplier | Sunil, Priya, Anand, Vikram (one per supplier) | Supplier inbox | Only their own company's negotiations |
+
 ## Supplier negotiation (a real person replies)
 
-After the agent sends an offer, the request waits in NEGOTIATING. Open **Supplier inbox** in the app, pick the supplier, and reply: **Accept** the offer, **Counter** with your price and a message, or **Reject**. The agent resumes with your reply and can counter again (at most 3 offers) or accept. Supplier messages are treated as untrusted, so try typing a prompt injection. Set `NEGOTIATION_MODE=simulated` for instant rule-based supplier replies instead.
+After the agent sends an offer, the request waits in NEGOTIATING. Sign in as that supplier (for example Priya for QuickShip Tech), open **Supplier inbox** and reply: **Accept** the offer, **Counter** with your price and a message, or **Reject**. The agent resumes with your reply and can counter again (at most 3 offers) or accept. Supplier messages are treated as untrusted, so try typing a prompt injection. Set `NEGOTIATION_MODE=simulated` for instant rule-based supplier replies instead.
 
 ## Supplier emails (Mailpit)
 

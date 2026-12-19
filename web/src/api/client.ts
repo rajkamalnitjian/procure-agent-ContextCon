@@ -5,12 +5,17 @@ import type {
 
 const BASE = '/api/v1'
 
+/** The demo sign-in: the user picked in the switcher, sent with every API call. */
+export function currentUserId(): string {
+  return localStorage.getItem('userId') ?? '2'
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   // Spread init first, then headers: a `headers: undefined` in init must not wipe out Content-Type,
   // or Spring rejects every JSON body with 415.
   const res = await fetch(BASE + path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    headers: { 'Content-Type': 'application/json', 'X-User-Id': currentUserId(), ...(init?.headers ?? {}) },
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
@@ -62,7 +67,7 @@ export const api = {
 
 /** Opens the live decision stream for a request. Returns a function that closes it. */
 export function streamEvents(requestId: number, onEvent: (e: DecisionEvent) => void): () => void {
-  const source = new EventSource(`${BASE}/requests/${requestId}/stream`)
+  const source = new EventSource(`${BASE}/requests/${requestId}/stream?userId=${currentUserId()}`)
   source.addEventListener('decision', (msg) => onEvent(JSON.parse((msg as MessageEvent).data)))
   return () => source.close()
 }

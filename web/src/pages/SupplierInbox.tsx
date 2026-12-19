@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { inr, time } from '../api/format'
-import type { NegotiationView, Supplier } from '../api/types'
+import type { NegotiationView } from '../api/types'
+import { useUser } from '../components/UserContext'
 import { StatusBadge } from '../components/StatusBadge'
 
 /**
@@ -10,18 +11,14 @@ import { StatusBadge } from '../components/StatusBadge'
  * is sent here, then continues with the supplier's answer.
  */
 export function SupplierInbox() {
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [supplierId, setSupplierId] = useState<number | null>(null)
+  const { user } = useUser()
   const [waitingOnly, setWaitingOnly] = useState(true)
   const [items, setItems] = useState<NegotiationView[]>([])
 
-  useEffect(() => {
-    api.suppliers().then(setSuppliers)
-  }, [])
-
+  // The backend only returns this supplier's negotiations.
   const load = useCallback(async () => {
-    setItems(await api.negotiations(supplierId ?? undefined, waitingOnly ? 'AWAITING_SUPPLIER' : undefined))
-  }, [supplierId, waitingOnly])
+    setItems(await api.negotiations(undefined, waitingOnly ? 'AWAITING_SUPPLIER' : undefined))
+  }, [waitingOnly])
 
   useEffect(() => {
     load()
@@ -37,15 +34,7 @@ export function SupplierInbox() {
         Every offer and reply is also emailed (see Mailpit at localhost:8025).
       </p>
       <div className="row">
-        <label className="row">
-          Supplier
-          <select value={supplierId ?? ''} onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">All suppliers</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-        </label>
+        <span>Signed in as <b>{user?.name}</b></span>
         <label className="row">
           <input type="checkbox" checked={waitingOnly} onChange={(e) => setWaitingOnly(e.target.checked)} style={{ width: 'auto' }} />
           Only offers waiting for a reply

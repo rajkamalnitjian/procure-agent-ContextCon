@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
-import { UserProvider } from './components/UserContext'
+import { UserProvider, useUser } from './components/UserContext'
+import { homeFor } from './auth/access'
 import { Approvals } from './pages/Approvals'
 import { SupplierInbox } from './pages/SupplierInbox'
 import { Escalations } from './pages/Escalations'
@@ -10,12 +11,17 @@ import { Policy } from './pages/Policy'
 import { RequestDetail } from './pages/RequestDetail'
 import { Requests } from './pages/Requests'
 
+function Home() {
+  const { user } = useUser()
+  return user ? <Navigate to={homeFor(user.role)} replace /> : null
+}
+
 export default function App() {
   return (
     <UserProvider>
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<Navigate to="/new" replace />} />
+          <Route index element={<Home />} />
           <Route path="/new" element={<NewRequest />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/requests/:id" element={<RequestDetail />} />

@@ -1,5 +1,8 @@
 package com.procureagent.intake;
 
+import com.procureagent.auth.CurrentUser;
+import com.procureagent.auth.Auth;
+import com.procureagent.auth.Access;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,19 +26,22 @@ public class IntakeController {
         this.intake = intake;
     }
 
-    public record CreateRequest(@NotNull Long requesterId, @NotBlank String costCenter, @NotBlank String text) {}
+    /** requesterId and costCenter are optional: the signed-in user's own are always used. */
+    public record CreateRequest(Long requesterId, String costCenter, @NotBlank String text) {}
 
     public record Reply(@NotBlank String text) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PurchaseRequest create(@Valid @RequestBody CreateRequest body) {
-        return intake.create(body.requesterId(), body.costCenter(), body.text());
+        CurrentUser me = Auth.current();
+        return intake.create(me.id(), me.costCenter(), body.text());
     }
 
     @GetMapping
     public List<PurchaseRequest> list() {
-        return intake.list();
+        CurrentUser me = Auth.current();
+        return intake.list().stream().filter(r -> Access.canSee(me, r)).toList();
     }
 
     @GetMapping("/{id}")

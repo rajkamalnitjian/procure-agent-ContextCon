@@ -1,4 +1,4 @@
-export type Role = 'REQUESTER' | 'MANAGER' | 'FINANCE'
+export type Role = 'REQUESTER' | 'MANAGER' | 'FINANCE' | 'SUPPLIER'
 
 export interface AppUser {
   id: number
@@ -7,6 +7,7 @@ export interface AppUser {
   role: Role
   managerId: number | null
   costCenter: string
+  supplierId: number | null
 }
 
 export type RequestStatus =

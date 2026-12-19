@@ -10,10 +10,13 @@ import jakarta.persistence.Table;
 public class AppUser extends BaseEntity {
     public String name;
     public String email;
-    /** REQUESTER, MANAGER or FINANCE. */
+    /** REQUESTER, MANAGER, FINANCE or SUPPLIER. */
     public String role;
     @Column(name = "manager_id")
     public Long managerId;
     @Column(name = "cost_center")
     public String costCenter;
+    /** Set for SUPPLIER users: the supplier they answer for. */
+    @Column(name = "supplier_id")
+    public Long supplierId;
 }
