@@ -22,12 +22,15 @@ services:
       DB_USER: procure
       DB_PASSWORD: procure
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
       CLAUDE_AGENT_MODEL: ${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5}
       CLAUDE_FAST_MODEL: ${CLAUDE_FAST_MODEL:-claude-haiku-5-5}
       SHIPMENT_STEP_MS: ${SHIPMENT_STEP_MS:-20000}
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
     ports:
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       mysql:
         condition: service_healthy

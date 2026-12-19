@@ -13,7 +13,10 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-/** The one place that talks to the Claude API, so token use and errors are tracked together. */
+/**
+ * The one place that talks to the LLM, so token use and errors are tracked together.
+ * Works with the Claude API or any server that speaks its Messages format (for example Ollama).
+ */
 @Component
 @EnableConfigurationProperties(ClaudeProperties.class)
 public class ClaudeClient {
@@ -24,9 +27,20 @@ public class ClaudeClient {
 
     public ClaudeClient(ClaudeProperties props) {
         this.props = props;
-        this.client = props.enabled() ? AnthropicOkHttpClient.builder().apiKey(props.apiKey()).build() : null;
-        log.info(props.enabled() ? "Claude enabled (agent model {})" : "No ANTHROPIC_API_KEY set: running in scripted mode",
-                props.agentModel());
+        this.client = props.enabled() ? build(props) : null;
+        if (!props.enabled()) {
+            log.info("No ANTHROPIC_API_KEY or LLM_BASE_URL set: running in scripted mode");
+        } else {
+            log.info("LLM enabled at {} (agent model {}, fast model {})",
+                    props.hasBaseUrl() ? props.baseUrl() : "api.anthropic.com", props.agentModel(), props.fastModel());
+        }
+    }
+
+    private static AnthropicClient build(ClaudeProperties props) {
+        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder()
+                .apiKey(props.hasKey() ? props.apiKey() : ClaudeProperties.PLACEHOLDER_KEY);
+        if (props.hasBaseUrl()) b.baseUrl(props.baseUrl());
+        return b.build();
     }
 
     public boolean enabled() {

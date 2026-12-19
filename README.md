@@ -67,8 +67,20 @@ npm install
 npm run dev
 ```
 
-**No API key?** The backend runs a scripted agent that calls the same tools in a fixed order, so the whole flow
-works offline. With a key, Claude plans the steps, writes supplier emails and the handoff brief.
+### Choosing the LLM
+
+| Mode | Cost | Set in `.env` |
+| --- | --- | --- |
+| Claude API | Paid per token | `ANTHROPIC_API_KEY=sk-ant-...` |
+| Ollama on your machine | Free, offline | `LLM_BASE_URL=http://host.docker.internal:11434` and `CLAUDE_AGENT_MODEL` / `CLAUDE_FAST_MODEL` set to a pulled model, e.g. `qwen3:8b` |
+| Scripted | Free, no LLM | Leave both empty |
+
+Ollama works because it [speaks the Claude Messages API](https://docs.ollama.com/api/anthropic-compatibility),
+tool calls included, so the same agent code runs against it. Start it with `ollama serve` and pull a model that
+supports tool calling first (`ollama pull qwen3:8b`). Small local models plan less reliably than Claude; the policy
+engine and card caps still apply, so a bad plan can't overspend.
+
+In scripted mode the backend calls the same tools in a fixed order, so the whole flow works offline.
 
 ## Demo script (3 minutes)
 

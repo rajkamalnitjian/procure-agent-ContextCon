@@ -3,11 +3,17 @@ package com.procureagent.llm;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Claude settings. The API key comes from the ANTHROPIC_API_KEY environment variable
- * and is never committed. With no key the app runs in scripted mode.
+ * LLM settings. By default the agent calls the Claude API with ANTHROPIC_API_KEY.
+ * Set baseUrl to use any server that speaks the Claude Messages API, such as a local
+ * Ollama (http://localhost:11434), which needs no real key. With neither set, the app
+ * runs in scripted mode. Keys come from the environment and are never committed.
  */
 @ConfigurationProperties(prefix = "procure.claude")
-public record ClaudeProperties(String apiKey, String agentModel, String fastModel, int maxSteps, int maxSeconds) {
+public record ClaudeProperties(String apiKey, String baseUrl, String agentModel, String fastModel, int maxSteps,
+                               int maxSeconds) {
+    /** Placeholder key for servers that ignore it, like a local Ollama. */
+    static final String PLACEHOLDER_KEY = "ollama";
+
     public ClaudeProperties {
         if (agentModel == null || agentModel.isBlank()) agentModel = "claude-sonnet-5-5";
         if (fastModel == null || fastModel.isBlank()) fastModel = "claude-haiku-5-5";
@@ -15,7 +21,15 @@ public record ClaudeProperties(String apiKey, String agentModel, String fastMode
         if (maxSeconds <= 0) maxSeconds = 180;
     }
 
-    public boolean enabled() {
+    public boolean hasKey() {
         return apiKey != null && !apiKey.isBlank();
+    }
+
+    public boolean hasBaseUrl() {
+        return baseUrl != null && !baseUrl.isBlank();
+    }
+
+    public boolean enabled() {
+        return hasKey() || hasBaseUrl();
     }
 }

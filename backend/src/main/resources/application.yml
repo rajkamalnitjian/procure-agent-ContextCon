@@ -21,6 +21,8 @@ server:
 procure:
   claude:
     api-key: ${ANTHROPIC_API_KEY:}
+    # Optional: any Claude-compatible server, e.g. http://localhost:11434 for Ollama
+    base-url: ${LLM_BASE_URL:}
     agent-model: ${CLAUDE_AGENT_MODEL:claude-sonnet-5-5}
     fast-model: ${CLAUDE_FAST_MODEL:claude-haiku-5-5}
     max-steps: 25
