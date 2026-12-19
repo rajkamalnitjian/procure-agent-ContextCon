@@ -59,6 +59,9 @@ public class PaymentService {
     @Transactional
     public VirtualCard issueCard(Long orderId, long capPaise) {
         PurchaseOrder order = orders.get(orderId);
+        // Checked before anything else: a paid order must never get a second card (and a second reservation).
+        String closed = closedReason(order);
+        if (closed != null) throw refuse(order, closed);
         for (VirtualCard existing : cards.findByOrderId(orderId)) {
             if ("ACTIVE".equals(existing.status)) return existing; // idempotent retry
         }
@@ -106,8 +109,15 @@ public class PaymentService {
         p.idempotencyKey = idempotencyKey;
 
         String decline = null;
+        String closed = closedReason(order);
         if (!"ACTIVE".equals(card.status)) decline = "card is " + card.status.toLowerCase();
-        else if (amountPaise > card.capPaise - card.spentPaise) decline = "amount " + Money.inr(amountPaise)
+        else if (closed != null) {
+            // A live card on a closed order is spare. Cancel it and give its reservation back to the budget.
+            decline = closed;
+            card.status = "CANCELLED";
+            cards.save(card);
+            policy.release(intake.get(order.requestId).costCenter, card.capPaise - card.spentPaise);
+        } else if (amountPaise > card.capPaise - card.spentPaise) decline = "amount " + Money.inr(amountPaise)
                 + " is over the card cap of " + Money.inr(card.capPaise - card.spentPaise);
 
         if (decline != null) {
@@ -147,6 +157,13 @@ public class PaymentService {
         e.debitPaise = debit;
         e.creditPaise = credit;
         return e;
+    }
+
+    /** Why no money may move for this order any more, or null while it is still payable. */
+    static String closedReason(PurchaseOrder order) {
+        if (OrderService.PAID_STATUSES.contains(order.status)) return "order " + order.id + " is already paid";
+        if ("CANCELLED".equals(order.status)) return "order " + order.id + " was cancelled";
+        return null;
     }
 
     private PolicyViolationException refuse(PurchaseOrder order, String why) {

@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Owns purchase orders, their lines and shipment tracking. */
 @Service
@@ -31,6 +32,9 @@ public class OrderService {
         this.audit = audit;
     }
 
+    /** Order statuses after money has moved. An order in one of these can never be paid again. */
+    public static final Set<String> PAID_STATUSES = Set.of("PAID", "SHIPPED", "DELIVERED");
+
     public record OrderView(PurchaseOrder order, List<OrderLine> lines, List<ShipmentEvent> shipments) {}
 
     public PurchaseOrder get(Long id) {
@@ -47,6 +51,11 @@ public class OrderService {
 
     public List<PurchaseOrder> forRequest(Long requestId) {
         return orders.findByRequestId(requestId);
+    }
+
+    /** True once any order for the request has been paid. */
+    public boolean hasPaidOrder(Long requestId) {
+        return forRequest(requestId).stream().anyMatch(o -> PAID_STATUSES.contains(o.status));
     }
 
     public List<OrderLine> lines(Long orderId) {

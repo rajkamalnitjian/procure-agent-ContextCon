@@ -32,6 +32,6 @@ public class OrderDrafts {
         Set<String> categories = orders.lines(o.id).stream()
                 .map(l -> catalog.product(l.productId).category).collect(Collectors.toSet());
         return new DraftOrder(r.id, o.id, r.costCenter, s.name, s.approved, s.kycDone, s.paymentTerms,
-                o.totalPaise, r.budgetPaise, categories, catalog.quotesFor(r.id).size());
+                o.totalPaise, r.budgetPaise, categories, catalog.approvedSuppliersQuoted(r.id));
     }
 }

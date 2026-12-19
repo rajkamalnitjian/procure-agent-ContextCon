@@ -41,6 +41,18 @@ PAYING → ORDER_PLACED → DELIVERED`, or `ESCALATED` / `CANCELLED`.
 
 ## Run it
 
+### Quick start: one command
+
+```bash
+./start.sh            # MySQL in Docker, backend + web locally with hot reload → http://localhost:5173
+./start.sh --reset    # same, from fresh seed data (use before a demo)
+./start.sh --docker   # everything in Docker, no Java/Maven/Node needed → http://localhost:3000
+```
+
+It starts Docker Desktop if needed, creates `.env` from `.env.example`, waits for each service, opens the
+browser, and writes logs to `logs/`. Ctrl-C stops everything. Local mode needs Java 21, Maven and Node; if
+`mvn` isn't on your PATH it uses one a Maven wrapper already downloaded to `~/.m2`.
+
 ### Option A: Docker (everything)
 
 ```bash
@@ -180,3 +192,22 @@ All endpoints are under `/api/v1`. Money is always integer paise.
 cd backend && mvn test     # policy engine, scoring, parser, negotiation rules, money formatting
 cd web && npm run build    # type check and build
 ```
+
+### End-to-end (Playwright)
+
+```bash
+cd web
+npx playwright install chromium   # once
+npm run test:e2e                  # or npm run test:e2e:ui to watch it
+```
+
+Playwright starts the whole stack itself with `../start.sh --reset`, so **it wipes the demo database**, and it
+forces the scripted agent (`ANTHROPIC_API_KEY` empty) and a fast carrier so results are deterministic. Stop any
+running `./start.sh` first. To test a stack that's already up, set `E2E_BASE_URL` (it must be in scripted mode).
+
+- `e2e/demo.spec.ts` drives the 3-minute demo through the UI: laptops with approval, payment and delivery; the
+  blocked GPU server with the prompt injection and the handoff; the clarifying question; the Policy page.
+- `e2e/safety.spec.ts` attacks the money rails over the API: replies and re-runs on finished requests, a second
+  card for a paid order, reusing a single-use card, a card for a blocked order, the wrong approver, a rejection.
+
+On failure, traces and screenshots are in `web/test-results/`; `npx playwright show-report` opens the report.

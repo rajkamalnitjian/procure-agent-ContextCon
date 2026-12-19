@@ -70,6 +70,11 @@ public class PayTool implements AgentTool {
     public ToolResult execute(ToolContext ctx, Map<String, Object> in) {
         PurchaseOrder o = orders.get(Inputs.lng(in, "order_id"));
         if (!o.requestId.equals(ctx.requestId())) return ToolResult.error("Order belongs to another request");
+        if (OrderService.PAID_STATUSES.contains(o.status)) {
+            // A retried pay call is not a failure: report the existing payment instead of paying again.
+            return ToolResult.ok("Order " + o.poNumber + " is already paid; nothing more to pay", Map.of(
+                    "poNumber", String.valueOf(o.poNumber), "status", o.status, "alreadyPaid", true));
+        }
 
         PolicyDecision d = policy.check(drafts.of(o.id));
         if (d.outcome() == Outcome.BLOCK) {

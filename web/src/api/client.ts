@@ -6,9 +6,11 @@ import type {
 const BASE = '/api/v1'
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  // Spread init first, then headers: a `headers: undefined` in init must not wipe out Content-Type,
+  // or Spring rejects every JSON body with 415.
   const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
