@@ -31,10 +31,13 @@ procure:
     auth-token: ${LLM_AUTH_TOKEN:}
     # Optional: any Claude-compatible server, e.g. https://openrouter.ai/api or http://localhost:11434 (Ollama)
     base-url: ${LLM_BASE_URL:}
+    # Optional: "openai" for OpenAI chat-completions servers. Groq URLs (https://api.groq.com/openai/v1) need no setting.
+    api-format: ${LLM_API_FORMAT:}
     agent-model: ${CLAUDE_AGENT_MODEL:claude-sonnet-5-5}
     fast-model: ${CLAUDE_FAST_MODEL:claude-haiku-5-5}
     max-steps: 25
-    max-seconds: 180
+    # Longest one agent run may take. Raise it for rate-limited free tiers (Groq waits out its per-minute limit).
+    max-seconds: ${AGENT_MAX_SECONDS:180}
   mail:
     # Sends RFQs, negotiation emails and PO agreements to suppliers over SMTP (Mailpit in docker compose)
     enabled: ${MAIL_ENABLED:false}

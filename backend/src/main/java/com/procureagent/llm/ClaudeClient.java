@@ -15,7 +15,8 @@ import java.util.stream.Collectors;
 
 /**
  * The one place that talks to the LLM, so token use and errors are tracked together.
- * Works with the Claude API or any server that speaks its Messages format (OpenRouter, Ollama).
+ * Works with the Claude API, any server that speaks its Messages format (OpenRouter, Ollama), and
+ * OpenAI-format servers such as Groq, through a translator ({@link OpenAiCompat}).
  */
 @Component
 @EnableConfigurationProperties(ClaudeProperties.class)
@@ -24,15 +25,20 @@ public class ClaudeClient {
 
     private final ClaudeProperties props;
     private final AnthropicClient client;
+    /** Set instead of client for OpenAI-format servers such as Groq. */
+    private final OpenAiCompatClient openAi;
 
     public ClaudeClient(ClaudeProperties props) {
         this.props = props;
-        this.client = props.enabled() ? build(props) : null;
+        boolean openAiFormat = props.enabled() && props.hasBaseUrl() && props.openAiFormat();
+        this.openAi = openAiFormat ? new OpenAiCompatClient(props.baseUrl(), props.authToken()) : null;
+        this.client = props.enabled() && !openAiFormat ? build(props) : null;
         if (!props.enabled()) {
             log.info("No ANTHROPIC_API_KEY or LLM_BASE_URL set: running in scripted mode");
         } else {
-            log.info("LLM enabled at {} (agent model {}, fast model {})",
-                    props.hasBaseUrl() ? props.baseUrl() : "api.anthropic.com", props.agentModel(), props.fastModel());
+            log.info("LLM enabled at {} ({} format; agent model {}, fast model {})",
+                    props.hasBaseUrl() ? props.baseUrl() : "api.anthropic.com",
+                    openAiFormat ? "OpenAI chat-completions" : "Claude Messages", props.agentModel(), props.fastModel());
         }
     }
 
@@ -51,7 +57,7 @@ public class ClaudeClient {
     }
 
     public boolean enabled() {
-        return client != null;
+        return client != null || openAi != null;
     }
 
     public ClaudeProperties props() {
@@ -60,11 +66,11 @@ public class ClaudeClient {
 
     /** Sends a prepared request. Used by the agent loop for tool use. */
     public Message create(MessageCreateParams params) {
-        if (client == null) throw new IllegalStateException("Claude is not configured");
+        if (!enabled()) throw new IllegalStateException("Claude is not configured");
         long t0 = System.currentTimeMillis();
         log.info("LLM call: model {}", params.model().asString());
         try {
-            Message m = client.messages().create(params);
+            Message m = openAi != null ? openAi.create(params) : client.messages().create(params);
             log.info("LLM reply in {} ms from {}: stop {}, {} in / {} out tokens", System.currentTimeMillis() - t0,
                     m.model().asString(), m.stopReason().map(Object::toString).orElse("?"),
                     m.usage().inputTokens(), m.usage().outputTokens());
@@ -77,7 +83,7 @@ public class ClaudeClient {
 
     /** Short single-turn text completion with the fast model. Empty when Claude is off or fails. */
     public Optional<String> quickText(String system, String prompt, long maxTokens) {
-        if (client == null) return Optional.empty();
+        if (!enabled()) return Optional.empty();
         try {
             Message m = create(MessageCreateParams.builder()
                     .model(props.fastModel())
