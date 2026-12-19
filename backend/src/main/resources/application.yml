@@ -21,7 +21,9 @@ server:
 procure:
   claude:
     api-key: ${ANTHROPIC_API_KEY:}
-    # Optional: any Claude-compatible server, e.g. http://localhost:11434 for Ollama
+    # Optional: a bearer token, e.g. an OpenRouter key
+    auth-token: ${LLM_AUTH_TOKEN:}
+    # Optional: any Claude-compatible server, e.g. https://openrouter.ai/api or http://localhost:11434 (Ollama)
     base-url: ${LLM_BASE_URL:}
     agent-model: ${CLAUDE_AGENT_MODEL:claude-sonnet-5-5}
     fast-model: ${CLAUDE_FAST_MODEL:claude-haiku-5-5}

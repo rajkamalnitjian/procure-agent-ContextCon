@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 
 /**
  * The one place that talks to the LLM, so token use and errors are tracked together.
- * Works with the Claude API or any server that speaks its Messages format (for example Ollama).
+ * Works with the Claude API or any server that speaks its Messages format (OpenRouter, Ollama).
  */
 @Component
 @EnableConfigurationProperties(ClaudeProperties.class)
@@ -37,8 +37,12 @@ public class ClaudeClient {
     }
 
     private static AnthropicClient build(ClaudeProperties props) {
-        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder()
-                .apiKey(props.hasKey() ? props.apiKey() : ClaudeProperties.PLACEHOLDER_KEY);
+        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder();
+        if (props.hasAuthToken()) {
+            b.authToken(props.authToken()); // Authorization: Bearer, as OpenRouter expects
+        } else {
+            b.apiKey(props.hasKey() ? props.apiKey() : ClaudeProperties.PLACEHOLDER_KEY);
+        }
         if (props.hasBaseUrl()) b.baseUrl(props.baseUrl());
         return b.build();
     }

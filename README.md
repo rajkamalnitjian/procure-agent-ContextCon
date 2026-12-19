@@ -71,12 +71,17 @@ npm run dev
 
 | Mode | Cost | Set in `.env` |
 | --- | --- | --- |
+| OpenRouter | Free models (about 50 requests a day), or paid | `LLM_BASE_URL=https://openrouter.ai/api`, `LLM_AUTH_TOKEN=<OpenRouter key>`, models `openrouter/free` |
 | Claude API | Paid per token | `ANTHROPIC_API_KEY=sk-ant-...` |
 | Ollama on your machine | Free, offline | `LLM_BASE_URL=http://host.docker.internal:11434` and `CLAUDE_AGENT_MODEL` / `CLAUDE_FAST_MODEL` set to a pulled model, e.g. `qwen3:8b` |
 | Scripted | Free, no LLM | Leave both empty |
 
-Ollama works because it [speaks the Claude Messages API](https://docs.ollama.com/api/anthropic-compatibility),
-tool calls included, so the same agent code runs against it. Start it with `ollama serve` and pull a model that
+OpenRouter and Ollama work because both speak the Claude Messages API, tool calls included
+([OpenRouter](https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-messages),
+[Ollama](https://docs.ollama.com/api/anthropic-compatibility)), so the same agent code runs against them.
+`openrouter/free` picks a free tool-calling model per call, so quality varies; a full laptop run uses about 8 to 12
+requests. For a steadier demo, pin one model from [OpenRouter's tool-calling list](https://openrouter.ai/collections/tool-calling-models).
+For Ollama, start it with `ollama serve` and pull a model that
 supports tool calling first (`ollama pull qwen3:8b`). Small local models plan less reliably than Claude; the policy
 engine and card caps still apply, so a bad plan can't overspend.
 
