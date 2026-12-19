@@ -30,7 +30,9 @@ PAYING → ORDER_PLACED → DELIVERED`, or `ESCALATED` / `CANCELLED`.
 
 ## Roles and access
 
-Pick who you are in the **Signed in as** switcher. The UI sends that user with every API call (`X-User-Id`), and the backend checks the role and the owner on every endpoint, so hiding a page is not the only guard.
+Sign in at `/signin` with an email and password, or with Google. The seeded demo users all use the password `demo1234` (change it with `DEMO_PASSWORD` before first start), and the sign-in page has one-click demo account buttons. Anyone can sign up as a requester; they report to their team's manager. The backend issues a signed session token (set `AUTH_SECRET` so sessions survive restarts) and checks the role and the owner on every endpoint, so hiding a page is not the only guard.
+
+**Sign in with Google:** create an OAuth client ID (Web application) in Google Cloud Console under APIs & Services > Credentials, add `http://localhost:5173` and `http://localhost:3000` as authorized JavaScript origins, then start the backend with `GOOGLE_CLIENT_ID=<id>`. Without it, the Google button explains that it isn't set up.
 
 | Role | Users | Pages | Can see |
 |---|---|---|---|

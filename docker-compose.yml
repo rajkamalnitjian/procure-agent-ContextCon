@@ -32,6 +32,10 @@ services:
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
       NEGOTIATION_MODE: ${NEGOTIATION_MODE:-supplier}
+      # Set a long random value so sign-ins survive a backend restart
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_DEV_HEADER: ${AUTH_DEV_HEADER:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
     ports:

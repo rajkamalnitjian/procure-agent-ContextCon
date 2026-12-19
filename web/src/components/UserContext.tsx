@@ -1,31 +1,43 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api } from '../api/client'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { api, session, setUnauthorizedHandler, type Session } from '../api/client'
 import type { AppUser } from '../api/types'
 
-interface UserState {
-  users: AppUser[]
+interface AuthState {
   user: AppUser | null
-  setUserId: (id: number) => void
+  /** True until a saved session has been checked with the server. */
+  loading: boolean
+  signIn: (s: Session) => void
+  signOut: () => void
 }
 
-const Ctx = createContext<UserState>({ users: [], user: null, setUserId: () => {} })
+const Ctx = createContext<AuthState>({ user: null, loading: true, signIn: () => {}, signOut: () => {} })
 
-/** Demo login: pick who you are from a list. The choice is kept in localStorage. */
+/** Who is signed in. The session token lives in localStorage and is checked with GET /auth/me on load. */
 export function UserProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState<AppUser[]>([])
-  const [userId, setUserIdState] = useState<number>(() => Number(localStorage.getItem('userId') ?? 2))
+  const [user, setUser] = useState<AppUser | null>(null)
+  const [loading, setLoading] = useState(() => !!session.get())
 
-  useEffect(() => {
-    api.users().then(setUsers).catch(() => setUsers([]))
+  const signOut = useCallback(() => {
+    session.clear()
+    setUser(null)
   }, [])
 
-  const setUserId = (id: number) => {
-    localStorage.setItem('userId', String(id))
-    setUserIdState(id)
+  useEffect(() => {
+    setUnauthorizedHandler(signOut)
+    if (!session.get()) return
+    api.me()
+      .then(setUser)
+      .catch(() => session.clear())
+      .finally(() => setLoading(false))
+  }, [signOut])
+
+  const signIn = (s: Session) => {
+    session.set(s.token)
+    setUser(s.user)
+    setLoading(false)
   }
 
-  const user = users.find((u) => u.id === userId) ?? null
-  return <Ctx.Provider value={{ users, user, setUserId }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user, loading, signIn, signOut }}>{children}</Ctx.Provider>
 }
 
 export const useUser = () => useContext(Ctx)

@@ -49,6 +49,16 @@ procure:
   shipments:
     simulate: true
     step-ms: ${SHIPMENT_STEP_MS:20000}
+  auth:
+    # Signs session tokens. Set a long random value in production; empty means a new random key each start.
+    secret: ${AUTH_SECRET:}
+    session-hours: 12
+    # Password given to the seeded demo users that have none yet.
+    demo-password: ${DEMO_PASSWORD:demo1234}
+    # OAuth client id from Google Cloud (APIs & Services > Credentials). Empty hides "Sign in with Google".
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+    # Test only: also accept the X-User-Id header without a token.
+    dev-header: ${AUTH_DEV_HEADER:false}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
 
