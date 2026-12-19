@@ -10,6 +10,33 @@ Built for the hackathon tracks **03 Procurement** and **01 Payments**.
 > Claude does the reasoning, but only deterministic Java code can allow a payment, and the payment rail caps
 > every card at the approved amount. A prompt injection in a supplier email can't move money.
 
+### Real suppliers, real prices, every fact sourced (powered by Crustdata)
+
+The agent doesn't just pick from a made-up catalog. For each request it:
+
+1. **Finds real suppliers** with Crustdata company search (Indian distributors of the requested category).
+2. **Checks each one** with a fixed rule, no LLM: website and company profile present, at least 2 years old,
+   at least 5 employees, sells the category. Companies that fail are shown with the reason
+   (for example *"J.K Infosystem: failed, 2 employees"*, *"Gaj Enterprises: founded 2026"*) and are never asked to quote.
+3. **Prices the item from the live market** with Crustdata web search: ₹ amounts from current listings, with used,
+   refurbished and out-of-range listings left out, and the median used as the anchor. Each listing is linked.
+4. **Quotes**: verified suppliers quote around that market price. The quotes are simulated, and labelled as such,
+   because no public API sells B2B price lists. They are then scored next to the catalog vendors.
+5. **Fact check**: every ₹ amount the LLM writes must match a number a tool returned in that run. Anything else
+   is withheld and logged as `FACT_CHECK`.
+
+Every step in the decision log has a **Show evidence** toggle with its sources: Crustdata company facts with
+links, market listings with links, policy rules with threshold against actual value, and fetch times. If
+Crustdata is down or there's no key, the agent says so (`CRUSTDATA_UNAVAILABLE`) and carries on with the catalog.
+A request costs about 2 Crustdata credits, and answers are cached for 24 hours.
+
+| Judging criterion | Where it shows |
+| --- | --- |
+| End-to-end execution | Request → real suppliers → negotiation → policy → approval → capped card → delivery, with a person only for exceptions |
+| Facts & verification | Crustdata-verified vendors, sourced market price, Evidence toggle, `FACT_CHECK` on LLM text, deterministic policy |
+| Robustness | Prompt-injection supplier blocked, Crustdata/LLM outages fall back, double-pay guards, single-use capped cards |
+| Customer value | Real vendor discovery and KYC, market-anchored negotiation, spend policy enforced in code |
+
 ## How it works
 
 ```
@@ -135,10 +162,11 @@ In scripted mode the backend calls the same tools in a fixed order, so the whole
 
 Use the user switcher in the top right. Arjun (ENG) and Neha (OPS) are requesters; Meera manages ENG.
 
-1. **Happy path with approval.** As Arjun, send: *"Need 20 laptops for the new Bangalore hires, 16GB RAM, under
-   ₹15L total, by Jan 20"*. Watch the decision log: parsed spec, 4 suppliers scored (the cheapest is rejected
-   because it's an unapproved vendor), a negotiated discount for paying upfront, and a policy check that needs
-   approval because the total is over ₹10L.
+1. **Happy path with approval.** As Arjun, send: *"Need 40 laptops for the new Bangalore hires, 16GB RAM, under
+   ₹15L total, by Jan 20"* (with 20 laptops the total stays under ₹10L, so it pays without an approval). Watch the decision log: parsed spec, **real suppliers found on Crustdata** (two pass the
+   vendor check, four fail with reasons), the **market price** from live listings, suppliers scored (the unapproved
+   catalog vendor is rejected), a negotiated discount for paying upfront, and a policy check. Click **Show
+   evidence** on any step to see its sources.
 2. Switch to **Meera**, open Approvals, approve. The agent resumes, issues a single-use card capped at the
    order total + 2%, pays, and the order moves to delivered within about a minute.
 3. **Refusal and handoff.** As Neha, send: *"Buy one 8-GPU server for the ML team, budget Rs 40 lakh, by Jan 15"*.

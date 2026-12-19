@@ -1,3 +1,4 @@
+import { Markdown } from '../components/Markdown'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api, streamEvents } from '../api/client'
@@ -85,7 +86,7 @@ export function RequestDetail() {
             </div>
             <div className="chat" style={{ marginTop: '0.9rem' }}>
               {messages.map((m) => (
-                <div key={m.id} className={`bubble ${m.sender.toLowerCase()}`}>{m.body}</div>
+                <div key={m.id} className={`bubble ${m.sender.toLowerCase()}`}><Markdown text={m.body} /></div>
               ))}
               {working && !negotiating && (
                 <div className="bubble agent typing" aria-label="Agent is typing"><i /><i /><i /></div>
@@ -113,6 +114,10 @@ export function RequestDetail() {
                     <tr key={q.id} className={q.winner ? 'winner' : ''} title={q.reason}>
                       <td>
                         <b>{s?.name ?? q.supplierId}</b>
+                        {s?.source === 'CRUSTDATA' && s.approved && (
+                          <span className="badge good" title={s.verificationNote ?? ''}>Crustdata ✓</span>
+                        )}
+                        {s?.domain && <div className="small muted"><a href={`https://${s.domain}`} target="_blank" rel="noreferrer">{s.domain}</a>{s.yearFounded ? ` · since ${s.yearFounded}` : ''}{s.headcount != null ? ` · ${s.headcount} staff` : ''}</div>}
                         {s && !s.approved && <span className="badge bad">not approved</span>}
                         {q.winner && <span className="badge good">best</span>}
                       </td>

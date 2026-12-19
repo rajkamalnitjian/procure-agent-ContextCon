@@ -25,6 +25,11 @@ server:
   port: ${PORT:8080}
 
 procure:
+  crustdata:
+    # Finds and verifies real suppliers and market prices. Empty: use saved snapshots if enabled, else the catalog only.
+    api-key: ${CRUSTDATA_API_KEY:}
+    # Use the saved responses in crustdata-snapshots/ when there is no key (offline demo)
+    snapshots: ${CRUSTDATA_SNAPSHOTS:false}
   claude:
     api-key: ${ANTHROPIC_API_KEY:}
     # Optional: a bearer token, e.g. an OpenRouter key

@@ -129,6 +129,13 @@ load_env() {
   else
     info "Agent mode: ${BOLD}scripted${RESET_C} (no LLM key in .env; the full flow still works offline)"
   fi
+  if [ -n "${CRUSTDATA_API_KEY:-}" ]; then
+    info "Suppliers: ${BOLD}real companies via Crustdata${RESET_C} (about 2 credits a request, cached 24h)"
+  elif [ "${CRUSTDATA_SNAPSHOTS:-false}" = true ]; then
+    info "Suppliers: Crustdata snapshots (offline) plus the catalog"
+  else
+    info "Suppliers: internal catalog only (set CRUSTDATA_API_KEY in .env for real suppliers)"
+  fi
 }
 
 # A local Ollama: port 11434, or a localhost / host.docker.internal address.

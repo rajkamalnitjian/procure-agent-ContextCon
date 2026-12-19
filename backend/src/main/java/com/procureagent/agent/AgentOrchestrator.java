@@ -87,6 +87,13 @@ public class AgentOrchestrator {
 
     @Async
     @TransactionalEventListener
+    public void onEscalationResolved(com.procureagent.escalation.EscalationService.EscalationResolved e) {
+        // Only "send back to the agent" resumes; cancel and close are end states.
+        if ("RESUME".equals(e.action())) run(e.requestId());
+    }
+
+    @Async
+    @TransactionalEventListener
     public void onSupplierReplied(SupplierReplied e) {
         run(e.requestId());
     }
@@ -227,10 +234,14 @@ public class AgentOrchestrator {
                 .system(AgentPrompt.SYSTEM)
                 .addUserMessage(state.build(run.requestId));
         tools.values().forEach(t -> params.addTool(toToolDef(t)));
+        // Every amount the agent writes must come from its starting state or a tool result in this run.
+        FactCheck facts = new FactCheck();
+        facts.learnText(state.build(run.requestId));
 
         Instant deadline = Instant.now().plus(Duration.ofSeconds(props.maxSeconds()));
         int calls = 0;
         int emptyReplies = 0;
+        boolean askedThisRun = false;
         while (true) {
             if (calls >= props.maxSteps() || Instant.now().isAfter(deadline)) {
                 call(ctx, "escalate_to_human", Map.of(
@@ -267,6 +278,18 @@ public class AgentOrchestrator {
                 return fallback(ctx, "The LLM returned no action twice");
             }
             params.addMessage(reply);
+            text = factChecked(run.requestId, facts, text);
+            if (uses.isEmpty() && looksLikeEscalation(text)) {
+                // The model described a handoff instead of calling the tool: open the ticket for it,
+                // so a person is actually asked and the request reaches an end state.
+                log.warn("LLM wrote an escalation as text for request {}; opening the ticket itself", run.requestId);
+                call(ctx, "escalate_to_human", escalationFromText(text));
+                return Outcome.DONE;
+            }
+            if (uses.isEmpty() && !askedThisRun && intake.get(run.requestId).status == RequestStatus.CLARIFYING) {
+                // Still waiting on an answer that was already given: do not leave the request stuck.
+                return fallback(ctx, "The LLM stopped without acting on the requester's answer");
+            }
             if (uses.isEmpty()) {
                 intake.addMessage(run.requestId, "AGENT", text);
                 audit.record(run.requestId, "AGENT", "AGENT_SUMMARY", firstLine(text), text, null);
@@ -285,6 +308,8 @@ public class AgentOrchestrator {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> input = use._input().convert(Map.class);
                 ToolResult r = call(ctx, use.name(), input);
+                askedThisRun |= "ask_requester".equals(use.name());
+                facts.learn(r.forModel());
                 results.add(ContentBlockParam.ofToolResult(ToolResultBlockParam.builder()
                         .toolUseId(use.id())
                         .content(Json.write(r.forModel()))
@@ -297,6 +322,44 @@ public class AgentOrchestrator {
             if (finish) return Outcome.DONE;
             params.addUserMessageOfContentBlockParams(results);
         }
+    }
+
+    private static final java.util.regex.Pattern ESCALATION_TEXT = java.util.regex.Pattern.compile(
+            "escalat|hand(ed|ing)? (this |it )?(over|off) to a (human|person)|needs? (a )?human|human review",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final List<String> REASON_CODES = List.of("POLICY_BLOCK", "UNVETTED_VENDOR", "OVER_BUDGET",
+            "PAYMENT_FAILED", "UNCLEAR_REQUEST", "SUPPLIER_TERMS");
+
+    static boolean looksLikeEscalation(String text) {
+        return text != null && ESCALATION_TEXT.matcher(text).find();
+    }
+
+    /** Builds escalate_to_human input from a handoff the model wrote as prose. */
+    static Map<String, Object> escalationFromText(String text) {
+        String upper = text.toUpperCase();
+        String code = REASON_CODES.stream().filter(upper::contains).findFirst().orElse("OTHER");
+        String plain = text.replaceAll("[*_`#>]", "").replaceAll("\\n{3,}", "\n\n").trim();
+        String suggested = "Review the request and decide: send it back to the agent with guidance, or cancel it.";
+        var m = java.util.regex.Pattern.compile("(?is)suggested (action|next step)s?\\s*:?\\s*(.+?)(\\n\\s*\\n|$)")
+                .matcher(plain);
+        if (m.find()) suggested = m.group(2).trim();
+        return Map.of("reason_code", code,
+                "what_blocked", plain.length() > 1500 ? plain.substring(0, 1500) + "…" : plain,
+                "suggested_action", suggested.length() > 500 ? suggested.substring(0, 500) + "…" : suggested);
+    }
+
+    /** Withholds amounts the agent cannot back with data, and logs that it did. */
+    private String factChecked(Long requestId, FactCheck facts, String text) {
+        FactCheck.Result fc = facts.check(text);
+        if (fc.clean()) return text;
+        log.warn("Fact check withheld {} from the agent's text for request {}", fc.unsupported(), requestId);
+        audit.record(requestId, "SYSTEM", "FACT_CHECK",
+                "Fact check: withheld " + fc.unsupported().size() + " amount" + (fc.unsupported().size() == 1 ? "" : "s")
+                        + " the agent wrote that no tool returned",
+                "Not found in any quote, offer, order or budget in this run: " + String.join(", ", fc.unsupported())
+                        + ". The figures in the decision log come from the tools, not from the model's text.",
+                Map.of("unsupported", fc.unsupported()));
+        return fc.text();
     }
 
     /** True when the request is paid, escalated, cancelled, or waiting on a person. */
