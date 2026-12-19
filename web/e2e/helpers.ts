@@ -21,6 +21,9 @@ export const REQUESTS = {
 
 const API = '/api/v1'
 
+/** Headers that sign an API call in as one of the demo users (the app's demo sign-in). */
+export const as = (user: UserKey) => ({ 'X-User-Id': String(USERS[user].id) })
+
 export interface DecisionEvent {
   id: number
   type: string
@@ -65,7 +68,8 @@ export function timeline(page: Page) {
 // ---------- API helpers (through the app's /api proxy) ----------
 
 async function json<T>(request: APIRequestContext, path: string): Promise<T> {
-  const res = await request.get(API + path)
+  // Finance can read every request, order and event.
+  const res = await request.get(API + path, { headers: as('kavya') })
   expect(res.ok(), `GET ${path} -> ${res.status()}`).toBeTruthy()
   return (await res.json()) as T
 }
@@ -73,11 +77,12 @@ async function json<T>(request: APIRequestContext, path: string): Promise<T> {
 /** Creates a request and starts the agent, without the UI. */
 export async function createAndRun(request: APIRequestContext, user: UserKey, text: string): Promise<number> {
   const created = await request.post(`${API}/requests`, {
+    headers: as(user),
     data: { requesterId: USERS[user].id, costCenter: USERS[user].costCenter, text },
   })
   expect(created.status()).toBe(201)
   const { id } = (await created.json()) as { id: number }
-  expect((await request.post(`${API}/requests/${id}/run`)).status()).toBe(202)
+  expect((await request.post(`${API}/requests/${id}/run`, { headers: as(user) })).status()).toBe(202)
   return id
 }
 

@@ -1,5 +1,8 @@
 package com.procureagent.approval;
 
+import com.procureagent.auth.Role;
+import com.procureagent.auth.CurrentUser;
+import com.procureagent.auth.Auth;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -22,7 +25,8 @@ public class ApprovalController {
         this.approvals = approvals;
     }
 
-    public record Decision(@NotNull Long approverId, @Pattern(regexp = "APPROVE|REJECT") String decision,
+    /** approverId is optional: the signed-in manager decides. */
+    public record Decision(Long approverId, @Pattern(regexp = "APPROVE|REJECT") String decision,
                            String comment) {}
 
     /** For the demo's user switcher. */
@@ -33,11 +37,13 @@ public class ApprovalController {
 
     @GetMapping("/approvals")
     public List<ApprovalTask> list(@RequestParam(required = false) String status) {
-        return approvals.list(status);
+        CurrentUser me = Auth.current();
+        List<ApprovalTask> all = approvals.list(status);
+        return me.is(Role.FINANCE) ? all : all.stream().filter(t -> me.id().equals(t.approverId)).toList();
     }
 
     @PostMapping("/approvals/{id}/decision")
     public ApprovalTask decide(@PathVariable Long id, @Valid @RequestBody Decision body) {
-        return approvals.decide(id, body.approverId(), "APPROVE".equals(body.decision()), body.comment());
+        return approvals.decide(id, Auth.current().id(), "APPROVE".equals(body.decision()), body.comment());
     }
 }

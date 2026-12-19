@@ -1,5 +1,9 @@
 package com.procureagent.negotiation;
 
+import com.procureagent.auth.Role;
+import com.procureagent.auth.CurrentUser;
+import com.procureagent.auth.Auth;
+import com.procureagent.auth.Access;
 import com.procureagent.negotiation.NegotiationSimulator.NegotiationView;
 import com.procureagent.negotiation.NegotiationSimulator.SupplierReply;
 import jakarta.validation.constraints.NotBlank;
@@ -20,9 +24,11 @@ import java.util.List;
 @RequestMapping("/api/v1/negotiations")
 public class NegotiationController {
     private final NegotiationSimulator negotiations;
+    private final Access access;
 
-    public NegotiationController(NegotiationSimulator negotiations) {
+    public NegotiationController(NegotiationSimulator negotiations, Access access) {
         this.negotiations = negotiations;
+        this.access = access;
     }
 
     public record Reply(@NotBlank @Pattern(regexp = "(?i)ACCEPT|COUNTER|REJECT") String decision,
@@ -31,7 +37,9 @@ public class NegotiationController {
     @GetMapping
     public List<NegotiationView> list(@RequestParam(required = false) Long supplierId,
                                       @RequestParam(required = false) String status) {
-        return negotiations.list(supplierId, status);
+        CurrentUser me = Auth.current();
+        if (me.is(Role.SUPPLIER)) return negotiations.list(me.supplierId(), status);
+        return access.visible(me, negotiations.list(supplierId, status), v -> v.negotiation().requestId);
     }
 
     @GetMapping("/{id}")

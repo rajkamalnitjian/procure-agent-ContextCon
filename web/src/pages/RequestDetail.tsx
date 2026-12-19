@@ -25,12 +25,21 @@ export function RequestDetail() {
 
   useEffect(() => {
     api.suppliers().then((list) => setSuppliers(Object.fromEntries(list.map((s) => [s.id, s]))))
-    api.events(id).then(setEvents)
-    refresh()
+    // Merge by id: the first load and the live stream can each carry events the other missed.
+    const merge = (incoming: DecisionEvent[]) =>
+      setEvents((prev) => {
+        const byId = new Map(prev.map((e) => [e.id, e]))
+        incoming.forEach((e) => byId.set(e.id, e))
+        return [...byId.values()].sort((a, b) => a.id - b.id)
+      })
     const close = streamEvents(id, (e) => {
-      setEvents((prev) => (prev.some((p) => p.id === e.id) ? prev : [...prev, e]))
+      merge([e])
+      // An event may have been written between the first load and the stream opening; reload to catch it.
+      api.events(id).then(merge)
       refresh()
     })
+    api.events(id).then(merge)
+    refresh()
     return close
   }, [id, refresh])
 
