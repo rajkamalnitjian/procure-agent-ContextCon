@@ -110,10 +110,14 @@ load_env() {
     case "$key" in *[!A-Za-z0-9_]*|'') continue ;; esac
     if [ -z "${!key+set}" ]; then export "$key=$value"; fi
   done < .env
-  if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+  if [ -n "${LLM_BASE_URL:-}" ] && [ -n "${LLM_AUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
+    info "Agent mode: ${BOLD}LLM${RESET_C} via ${LLM_BASE_URL} (${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5})"
+  elif [ -n "${LLM_BASE_URL:-}" ]; then
+    warn "LLM_BASE_URL is set but LLM_AUTH_TOKEN is empty: add your OpenRouter key to .env, or clear LLM_BASE_URL for scripted mode"
+  elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
     info "Agent mode: ${BOLD}Claude${RESET_C} (${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5})"
   else
-    info "Agent mode: ${BOLD}scripted${RESET_C} (no ANTHROPIC_API_KEY in .env; the full flow still works offline)"
+    info "Agent mode: ${BOLD}scripted${RESET_C} (no LLM key in .env; the full flow still works offline)"
   fi
 }
 

@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test'
  * By default Playwright starts the stack itself with ../start.sh --reset, which WIPES the demo database,
  * and forces the scripted agent (no Claude calls) so every run is deterministic. To test a stack that is
  * already running instead, set E2E_BASE_URL (for example http://localhost:3000 for ./start.sh --docker);
- * it must run the scripted agent too.
+ * it must run the scripted agent with NEGOTIATION_MODE=simulated too.
  */
 const external = process.env.E2E_BASE_URL
 
@@ -33,8 +33,16 @@ export default defineConfig({
         reuseExistingServer: false,
         timeout: 600_000,
         stdout: 'pipe',
-        // Empty key = scripted agent. Fast carrier so orders reach "delivered" within seconds.
-        env: { ANTHROPIC_API_KEY: '', SHIPMENT_STEP_MS: '1500' },
+        // No LLM settings = scripted agent. Simulated suppliers answer offers at once (the supplier inbox
+        // spec switches nothing; it answers through the API). Fast carrier so orders reach "delivered" quickly.
+        env: {
+          ANTHROPIC_API_KEY: '',
+          LLM_BASE_URL: '',
+          LLM_AUTH_TOKEN: '',
+          NEGOTIATION_MODE: 'simulated',
+          MAIL_ENABLED: 'false',
+          SHIPMENT_STEP_MS: '1500',
+        },
         // SIGTERM lets start.sh stop the backend, the web app and MySQL cleanly.
         gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
       },
