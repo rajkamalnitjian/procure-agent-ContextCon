@@ -112,11 +112,32 @@ public class AgentOrchestrator {
     }
 
     /** Runs synchronously. Public so tests and the scripted demo can drive it directly. */
-    public synchronized Outcome run(Long requestId) {
+    /** One lock per request, so a slow LLM call for one request never blocks the others. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, Object> locks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public Outcome run(Long requestId) {
+        synchronized (locks.computeIfAbsent(requestId, k -> new Object())) {
+            return runLocked(requestId);
+        }
+    }
+
+    private Outcome runLocked(Long requestId) {
+        // A run left RUNNING by a crash or restart must not block the request forever.
+        Instant stale = Instant.now().minusSeconds(claude.props().maxSeconds() + 120L);
+        for (AgentRun old : runs.findByRequestIdAndStatus(requestId, "RUNNING")) {
+            if (old.startedAt != null && old.startedAt.isBefore(stale)) {
+                log.warn("Marking stale run {} for request {} as FAILED", old.id, requestId);
+                old.status = "FAILED";
+                old.endedAt = Instant.now();
+                runs.save(old);
+            }
+        }
         if (runs.existsByRequestIdAndStatus(requestId, "RUNNING")) {
             log.info("Run already in progress for request {}", requestId);
             return Outcome.WAITING;
         }
+        log.info("Starting agent run for request {}", requestId);
         String notRunnable = whyNotRunnable(intake.get(requestId).status, orders.forRequest(requestId));
         if (notRunnable != null) {
             log.info("Not starting the agent for request {}: {}", requestId, notRunnable);
@@ -184,6 +205,8 @@ public class AgentOrchestrator {
                 result = ToolResult.error(name + " failed: " + e.getMessage());
             }
         }
+        log.info("Tool {} -> {}{}", name, result.error() ? "ERROR " : result.pause() ? "PAUSE " : "",
+                result.reason());
         AgentStep s = new AgentStep();
         s.runId = ctx.runId();
         s.seq = steps.findByRunIdOrderBySeqAsc(ctx.runId()).size() + 1;

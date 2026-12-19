@@ -44,6 +44,9 @@ public class ClaudeClient {
             b.apiKey(props.hasKey() ? props.apiKey() : ClaudeProperties.PLACEHOLDER_KEY);
         }
         if (props.hasBaseUrl()) b.baseUrl(props.baseUrl());
+        // Fail fast instead of the SDK default (10 minutes): a hung free model must not freeze a run.
+        b.timeout(java.time.Duration.ofSeconds(60));
+        b.maxRetries(2);
         return b.build();
     }
 
@@ -58,7 +61,18 @@ public class ClaudeClient {
     /** Sends a prepared request. Used by the agent loop for tool use. */
     public Message create(MessageCreateParams params) {
         if (client == null) throw new IllegalStateException("Claude is not configured");
-        return client.messages().create(params);
+        long t0 = System.currentTimeMillis();
+        log.info("LLM call: model {}", params.model().asString());
+        try {
+            Message m = client.messages().create(params);
+            log.info("LLM reply in {} ms from {}: stop {}, {} in / {} out tokens", System.currentTimeMillis() - t0,
+                    m.model().asString(), m.stopReason().map(Object::toString).orElse("?"),
+                    m.usage().inputTokens(), m.usage().outputTokens());
+            return m;
+        } catch (RuntimeException e) {
+            log.warn("LLM call failed after {} ms: {}", System.currentTimeMillis() - t0, e.toString());
+            throw e;
+        }
     }
 
     /** Short single-turn text completion with the fast model. Empty when Claude is off or fails. */
