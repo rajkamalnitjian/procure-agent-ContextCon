@@ -4,6 +4,8 @@ import com.procureagent.agent.AgentTool;
 import com.procureagent.agent.Inputs;
 import com.procureagent.agent.ToolContext;
 import com.procureagent.agent.ToolResult;
+import com.procureagent.catalog.CatalogService;
+import com.procureagent.catalog.Quote;
 import com.procureagent.common.Money;
 import com.procureagent.intake.IntakeService;
 import com.procureagent.intake.RequestStatus;
@@ -21,11 +23,14 @@ public class NegotiateTool implements AgentTool {
     private final NegotiationSimulator simulator;
     private final NegotiationRepository negotiations;
     private final IntakeService intake;
+    private final CatalogService catalog;
 
-    public NegotiateTool(NegotiationSimulator simulator, NegotiationRepository negotiations, IntakeService intake) {
+    public NegotiateTool(NegotiationSimulator simulator, NegotiationRepository negotiations, IntakeService intake,
+                         CatalogService catalog) {
         this.simulator = simulator;
         this.negotiations = negotiations;
         this.intake = intake;
+        this.catalog = catalog;
     }
 
     @Override
@@ -59,10 +64,13 @@ public class NegotiateTool implements AgentTool {
     @Override
     public ToolResult execute(ToolContext ctx, Map<String, Object> in) {
         Long quoteId = Inputs.lng(in, "quote_id");
+        // Check the quote before touching it, so a wrong id never opens a negotiation on another request.
+        Quote quote = catalog.quote(quoteId);
+        if (!quote.requestId.equals(ctx.requestId())) return ToolResult.error("Quote belongs to another request");
+        if (quote.superseded) return ToolResult.error("Quote " + quoteId + " is out of date; use one from the latest get_quotes");
         Negotiation n = negotiations.findByRequestId(ctx.requestId()).stream()
                 .filter(x -> x.quoteId.equals(quoteId)).findFirst()
                 .orElseGet(() -> simulator.start(quoteId));
-        if (!n.requestId.equals(ctx.requestId())) return ToolResult.error("Quote belongs to another request");
         intake.setStatus(ctx.requestId(), RequestStatus.NEGOTIATING);
 
         if ("accept".equals(Inputs.str(in, "action"))) {

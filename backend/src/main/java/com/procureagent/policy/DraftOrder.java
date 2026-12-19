@@ -14,4 +14,5 @@ public record DraftOrder(
         long totalPaise,
         Long requestBudgetPaise,
         Set<String> categories,
+        /** Distinct approved vendors that quoted on the request, not raw quote rows. */
         int quotesCompared) {}

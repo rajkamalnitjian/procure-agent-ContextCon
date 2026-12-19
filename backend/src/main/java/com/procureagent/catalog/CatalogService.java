@@ -52,8 +52,18 @@ public class CatalogService {
         return quotes.findById(id).orElseThrow(() -> new NotFoundException("Quote", id));
     }
 
+    /** The request's current quotes, best first. Quotes replaced by a later get_quotes call are left out. */
     public List<Quote> quotesFor(Long requestId) {
-        return quotes.findByRequestIdOrderByScoreDesc(requestId);
+        return quotes.findByRequestIdAndSupersededFalseOrderByScoreDesc(requestId);
+    }
+
+    /**
+     * How many different approved vendors quoted on the request. This is what the three-quote rule counts:
+     * repeating get_quotes cannot inflate it, and an unvetted vendor is not a real comparison.
+     */
+    public int approvedSuppliersQuoted(Long requestId) {
+        return (int) quotesFor(requestId).stream().map(q -> supplier(q.supplierId))
+                .filter(s -> s.approved && s.kycDone).map(s -> s.id).distinct().count();
     }
 
     public List<Product> search(String category, String query) {
@@ -92,6 +102,14 @@ public class CatalogService {
         }
 
         List<SupplierScorer.Scored> scored = SupplierScorer.score(candidates);
+        if (!scored.isEmpty()) {
+            // Replace the earlier quotes. Kept when nothing matched, so a bad retry does not wipe good quotes.
+            for (Quote old : quotesFor(requestId)) {
+                old.superseded = true;
+                old.winner = false;
+                quotes.save(old);
+            }
+        }
         List<Quote> saved = new ArrayList<>();
         for (int i = 0; i < scored.size(); i++) {
             SupplierScorer.Scored sc = scored.get(i);

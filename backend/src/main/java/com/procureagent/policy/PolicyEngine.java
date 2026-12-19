@@ -74,7 +74,7 @@ public final class PolicyEngine {
                 long above = num(p, "above_paise");
                 long min = num(p, "min_quotes");
                 boolean ok = o.totalPaise() <= above || o.quotesCompared() >= min;
-                yield result(rule, ok, o.quotesCompared() + " quotes compared"
+                yield result(rule, ok, o.quotesCompared() + " quotes from approved vendors compared"
                         + (ok ? "" : "; at least " + min + " needed above " + Money.inr(above)));
             }
             case "NO_FULL_ADVANCE" -> {

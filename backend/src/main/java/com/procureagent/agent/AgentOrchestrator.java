@@ -15,6 +15,8 @@ import com.procureagent.intake.IntakeService;
 import com.procureagent.intake.IntakeService.RequesterReplied;
 import com.procureagent.intake.RequestStatus;
 import com.procureagent.llm.ClaudeClient;
+import com.procureagent.order.OrderService;
+import com.procureagent.order.PurchaseOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -45,11 +47,12 @@ public class AgentOrchestrator {
     private final AgentRunRepository runs;
     private final AgentStepRepository steps;
     private final IntakeService intake;
+    private final OrderService orders;
     private final AuditService audit;
 
     public AgentOrchestrator(List<AgentTool> tools, ClaudeClient claude, StateSummary state, ScriptedAgent scripted,
                              AgentRunRepository runs, AgentStepRepository steps, IntakeService intake,
-                             AuditService audit) {
+                             OrderService orders, AuditService audit) {
         this.tools = tools.stream().collect(Collectors.toMap(AgentTool::name, Function.identity()));
         this.claude = claude;
         this.state = state;
@@ -57,6 +60,7 @@ public class AgentOrchestrator {
         this.runs = runs;
         this.steps = steps;
         this.intake = intake;
+        this.orders = orders;
         this.audit = audit;
     }
 
@@ -71,6 +75,12 @@ public class AgentOrchestrator {
     @Async
     @TransactionalEventListener
     public void onRequesterReplied(RequesterReplied e) {
+        // Only an answer to a clarifying question resumes the agent. A chat message on a request that is
+        // finished, escalated or waiting for a manager must not restart the purchase.
+        if (intake.get(e.requestId()).status != RequestStatus.CLARIFYING) {
+            log.info("Ignoring reply on request {}: not waiting for an answer", e.requestId());
+            return;
+        }
         run(e.requestId());
     }
 
@@ -100,6 +110,12 @@ public class AgentOrchestrator {
             log.info("Run already in progress for request {}", requestId);
             return Outcome.WAITING;
         }
+        String notRunnable = whyNotRunnable(intake.get(requestId).status, orders.forRequest(requestId));
+        if (notRunnable != null) {
+            log.info("Not starting the agent for request {}: {}", requestId, notRunnable);
+            audit.record(requestId, "SYSTEM", "AGENT_NOT_STARTED", "Agent not started: " + notRunnable, null, null);
+            return Outcome.DONE;
+        }
         AgentRun run = new AgentRun();
         run.requestId = requestId;
         run.status = "RUNNING";
@@ -127,6 +143,24 @@ public class AgentOrchestrator {
         run.endedAt = Instant.now();
         runs.save(run);
         return outcome;
+    }
+
+    /**
+     * Why the agent must not run on a request in this state, or null if it may. A finished request is
+     * never restarted, so a stray reply or a repeated POST /run can never buy the same thing twice.
+     */
+    static String whyNotRunnable(RequestStatus status, List<PurchaseOrder> requestOrders) {
+        if (requestOrders.stream().anyMatch(o -> OrderService.PAID_STATUSES.contains(o.status))) {
+            return "an order for this request is already paid";
+        }
+        return switch (status) {
+            case ORDER_PLACED, DELIVERED -> "the order is already placed";
+            case ESCALATED -> "the request was handed to a person";
+            case CANCELLED -> "the request was cancelled";
+            case AWAITING_APPROVAL -> requestOrders.stream().anyMatch(o -> "APPROVED".equals(o.status))
+                    ? null : "the order is still waiting for manager approval";
+            default -> null;
+        };
     }
 
     /** Executes one tool call and stores it as a step. Never throws: errors go back to the model. */

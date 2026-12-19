@@ -29,4 +29,6 @@ public class Quote extends BaseEntity {
     @Column(name = "is_winner")
     public boolean winner;
     public String reason;
+    /** True once a later get_quotes call replaced this quote. Superseded quotes cannot be bought. */
+    public boolean superseded;
 }
