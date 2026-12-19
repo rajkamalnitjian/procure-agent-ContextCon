@@ -50,6 +50,10 @@ procure:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
 
 management:
+  health:
+    # Mail is optional (Mailpit runs only in docker compose). Don't mark the app DOWN without it.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
