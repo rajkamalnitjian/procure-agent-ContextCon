@@ -4,7 +4,11 @@ import com.procureagent.audit.AuditService;
 import com.procureagent.common.Json;
 import com.procureagent.common.Money;
 import com.procureagent.common.NotFoundException;
+import com.procureagent.mail.SupplierMailer;
 import org.springframework.stereotype.Service;
+
+import static com.procureagent.mail.MailTemplates.facts;
+import static com.procureagent.mail.MailTemplates.para;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -27,13 +31,15 @@ public class CatalogService {
     private final ProductRepository products;
     private final QuoteRepository quotes;
     private final AuditService audit;
+    private final SupplierMailer mailer;
 
     public CatalogService(SupplierRepository suppliers, ProductRepository products, QuoteRepository quotes,
-                          AuditService audit) {
+                          AuditService audit, SupplierMailer mailer) {
         this.suppliers = suppliers;
         this.products = products;
         this.quotes = quotes;
         this.audit = audit;
+        this.mailer = mailer;
     }
 
     public List<Supplier> suppliers() {
@@ -110,6 +116,7 @@ public class CatalogService {
             q.winner = i == 0;
             q.reason = explain(sc, i == 0, scored);
             saved.add(quotes.save(q));
+            emailRfqAndQuote(q, s, p, neededBy);
         }
 
         if (!saved.isEmpty()) {
@@ -120,6 +127,31 @@ public class CatalogService {
                     w.reason, Map.of("quoteIds", saved.stream().map(q -> q.id).toList()));
         }
         return saved;
+    }
+
+    /** The RFQ the agent sends each supplier, and that supplier's quotation in reply. */
+    private void emailRfqAndQuote(Quote q, Supplier s, Product p, LocalDate neededBy) {
+        if (!mailer.enabled()) return;
+        String ref = "[PR-" + q.requestId + "] ";
+        mailer.toSupplier(s.name, s.contactEmail, ref + "Request for quotation: " + q.qty + " x " + p.name,
+                para("Hello " + s.name + " team,\n\nPlease quote your best price for the item below.")
+                        + facts(List.of(
+                        new String[]{"Item", p.name + " (" + p.sku + ")"},
+                        new String[]{"Quantity", String.valueOf(q.qty)},
+                        new String[]{"Needed by", neededBy == null ? "As soon as possible" : neededBy.toString()},
+                        new String[]{"Payment", "Single-use virtual card"}))
+                        + para("Regards,\nAcme Procurement Agent"));
+        mailer.fromSupplier(s.name, s.contactEmail, "Re: " + ref + "Request for quotation: " + q.qty + " x " + p.name,
+                para("Thank you for your enquiry. Our quotation is below.")
+                        + facts(List.of(
+                        new String[]{"Item", p.name + " (" + p.sku + ")"},
+                        new String[]{"Unit price", Money.inr(p.unitPricePaise)},
+                        new String[]{"Quantity", String.valueOf(q.qty)},
+                        new String[]{"Total", Money.inr(q.totalPaise)},
+                        new String[]{"Delivery", q.leadDays + " days"},
+                        new String[]{"Warranty", q.warrantyMonths + " months"},
+                        new String[]{"Payment terms", s.paymentTerms}))
+                        + para("Regards,\n" + s.name));
     }
 
     private static String explain(SupplierScorer.Scored sc, boolean winner, List<SupplierScorer.Scored> all) {

@@ -22,4 +22,6 @@ public class Supplier extends BaseEntity {
     public String personality;
     @Column(name = "payment_terms")
     public String paymentTerms;
+    @Column(name = "contact_email")
+    public String contactEmail;
 }
