@@ -76,7 +76,7 @@ public class PayTool implements AgentTool {
                     "poNumber", String.valueOf(o.poNumber), "status", o.status, "alreadyPaid", true));
         }
 
-        PolicyDecision d = policy.check(drafts.of(o.id));
+        PolicyDecision d = policy.check(drafts.of(o.id), "Policy re-checked before payment");
         if (d.outcome() == Outcome.BLOCK) {
             return ToolResult.error("Policy blocks this payment: " + d.summary() + ". Escalate to a human.");
         }
