@@ -76,9 +76,13 @@ final class OpenAiCompatClient {
         }
     }
 
-    /** Groq answers 400 tool_use_failed when the model wrote a malformed tool call; another try usually works. */
+    /**
+     * Groq answers 400 tool_use_failed or output_parse_failed when the model wrote a malformed tool call or
+     * plain text it could not parse; another try usually works.
+     */
     private static boolean isToolUseFailed(int status, String body) {
-        return status == 400 && body != null && body.contains("tool_use_failed");
+        return status == 400 && body != null
+                && (body.contains("tool_use_failed") || body.contains("output_parse_failed"));
     }
 
     /** Seconds to wait from the retry-after header (Groq sends it on 429), defaulting to 10. */

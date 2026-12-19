@@ -241,7 +241,15 @@ public class AgentOrchestrator {
                 return Outcome.DONE;
             }
 
-            Message reply = claude.create(params.build());
+            Message reply;
+            try {
+                reply = claude.create(params.build());
+            } catch (RuntimeException e) {
+                // The provider refused or failed after its own retries: finish with the rule-based planner
+                // rather than handing a half-done request to a person.
+                log.warn("LLM call failed: {}", e.getMessage());
+                return fallback(ctx, "The LLM call failed (" + shortError(e) + ")");
+            }
             run.inputTokens += reply.usage().inputTokens();
             run.outputTokens += reply.usage().outputTokens();
             runs.save(run);
@@ -314,6 +322,11 @@ public class AgentOrchestrator {
                 .description(t.description())
                 .inputSchema(Tool.InputSchema.builder().properties(props.build()).required(t.required()).build())
                 .build();
+    }
+
+    private static String shortError(RuntimeException e) {
+        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return m.length() > 120 ? m.substring(0, 120) + "…" : m;
     }
 
     private static String firstLine(String text) {
