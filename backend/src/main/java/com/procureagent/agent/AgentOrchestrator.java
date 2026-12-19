@@ -15,6 +15,7 @@ import com.procureagent.intake.IntakeService;
 import com.procureagent.intake.IntakeService.RequesterReplied;
 import com.procureagent.intake.RequestStatus;
 import com.procureagent.llm.ClaudeClient;
+import com.procureagent.negotiation.NegotiationSimulator.SupplierReplied;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -71,6 +72,12 @@ public class AgentOrchestrator {
     @Async
     @TransactionalEventListener
     public void onRequesterReplied(RequesterReplied e) {
+        run(e.requestId());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onSupplierReplied(SupplierReplied e) {
         run(e.requestId());
     }
 

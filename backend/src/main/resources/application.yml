@@ -40,6 +40,9 @@ procure:
     enabled: ${MAIL_ENABLED:false}
     buyer-address: ${MAIL_BUYER:procurement@acme.test}
     buyer-name: Acme Procurement Agent
+  negotiation:
+    # supplier: a person answers offers on the Supplier Inbox page. simulated: rule-based instant replies.
+    mode: ${NEGOTIATION_MODE:supplier}
   shipments:
     simulate: true
     step-ms: ${SHIPMENT_STEP_MS:20000}

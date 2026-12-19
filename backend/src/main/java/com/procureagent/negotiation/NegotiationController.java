@@ -1,26 +1,46 @@
 package com.procureagent.negotiation;
 
+import com.procureagent.negotiation.NegotiationSimulator.NegotiationView;
+import com.procureagent.negotiation.NegotiationSimulator.SupplierReply;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
+/** Negotiations, and the Supplier Inbox where a person answers the agent's offers. */
 @RestController
 @RequestMapping("/api/v1/negotiations")
 public class NegotiationController {
-    private final NegotiationSimulator simulator;
+    private final NegotiationSimulator negotiations;
 
-    public NegotiationController(NegotiationSimulator simulator) {
-        this.simulator = simulator;
+    public NegotiationController(NegotiationSimulator negotiations) {
+        this.negotiations = negotiations;
+    }
+
+    public record Reply(@NotBlank @Pattern(regexp = "(?i)ACCEPT|COUNTER|REJECT") String decision,
+                        Long counterInr, String message) {}
+
+    @GetMapping
+    public List<NegotiationView> list(@RequestParam(required = false) Long supplierId,
+                                      @RequestParam(required = false) String status) {
+        return negotiations.list(supplierId, status);
     }
 
     @GetMapping("/{id}")
-    public Map<String, Object> get(@PathVariable Long id) {
-        Negotiation n = simulator.get(id);
-        List<NegotiationRound> rounds = simulator.rounds(id);
-        return Map.of("negotiation", n, "rounds", rounds);
+    public NegotiationView get(@PathVariable Long id) {
+        return negotiations.view(negotiations.get(id));
+    }
+
+    @PostMapping("/{id}/supplier-reply")
+    public SupplierReply reply(@PathVariable Long id, @Validated @RequestBody Reply r) {
+        return negotiations.supplierReply(id, r.decision(), r.counterInr(), r.message());
     }
 }

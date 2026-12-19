@@ -10,6 +10,10 @@ import com.procureagent.common.Money;
 import com.procureagent.intake.IntakeService;
 import com.procureagent.intake.PurchaseRequest;
 import com.procureagent.intake.RequestStatus;
+import com.procureagent.negotiation.Negotiation;
+import com.procureagent.negotiation.NegotiationRound;
+import com.procureagent.negotiation.NegotiationSimulator;
+import com.procureagent.negotiation.SupplierPersona;
 import com.procureagent.order.OrderService;
 import com.procureagent.order.PurchaseOrder;
 import org.springframework.stereotype.Component;
@@ -18,6 +22,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -33,8 +38,11 @@ public class ScriptedAgent {
     private final CatalogService catalog;
     private final OrderService orders;
     private final AuditService audit;
+    private final NegotiationSimulator negotiations;
 
-    public ScriptedAgent(IntakeService intake, CatalogService catalog, OrderService orders, AuditService audit) {
+    public ScriptedAgent(IntakeService intake, CatalogService catalog, OrderService orders, AuditService audit,
+                         NegotiationSimulator negotiations) {
+        this.negotiations = negotiations;
         this.intake = intake;
         this.catalog = catalog;
         this.orders = orders;
@@ -83,13 +91,8 @@ public class ScriptedAgent {
         }
         Quote winner = quotes.get(0);
 
-        long offerInr = Math.round(winner.totalPaise / 100.0 * (1 - OPENING_DISCOUNT));
-        ToolResult offer = tools.call(ctx, "negotiate", Map.of("quote_id", winner.id, "action", "offer",
-                "offer_inr", offerInr, "pay_upfront", true,
-                "message", "We can pay upfront by card today. Can you do " + Money.inr(Money.rupees(offerInr)) + "?"));
-        if (!"AGREED".equals(offer.data().get("status"))) {
-            tools.call(ctx, "negotiate", Map.of("quote_id", winner.id, "action", "accept"));
-        }
+        Outcome negotiated = negotiate(ctx, tools, winner);
+        if (negotiated != null) return negotiated;
 
         ToolResult check = tools.call(ctx, "check_policy", Map.of("quote_id", winner.id));
         if (check.error()) return escalate(ctx, tools, "OTHER", check.reason());
@@ -103,6 +106,54 @@ public class ScriptedAgent {
             }
             default -> escalate(ctx, tools, "POLICY_BLOCK", check.reason());
         };
+    }
+
+    /**
+     * Opens 8% below the quote with upfront payment. On a counter it meets the supplier halfway once,
+     * then accepts. Returns null when a price is agreed, or the outcome to stop with.
+     */
+    private Outcome negotiate(ToolContext ctx, ToolCaller tools, Quote winner) {
+        for (int guard = 0; guard < 2 * SupplierPersona.MAX_ROUNDS + 2; guard++) {
+            Optional<Negotiation> current = negotiations.forQuote(ctx.requestId(), winner.id);
+            String status = current.map(n -> n.status).orElse(NegotiationSimulator.OPEN);
+            switch (status) {
+                case NegotiationSimulator.AGREED -> {
+                    return null;
+                }
+                case NegotiationSimulator.AWAITING_SUPPLIER -> {
+                    return Outcome.WAITING;
+                }
+                case NegotiationSimulator.REJECTED -> {
+                    return escalate(ctx, tools, "OTHER", "The supplier rejected our offers.");
+                }
+                default -> { }
+            }
+            List<NegotiationRound> rounds = current.map(n -> negotiations.rounds(n.id)).orElse(List.of());
+            long agentOffers = rounds.stream().filter(r -> "AGENT".equals(r.sender)).count();
+            ToolResult res;
+            if (agentOffers == 0) {
+                long offerInr = Math.round(winner.totalPaise / 100.0 * (1 - OPENING_DISCOUNT));
+                res = tools.call(ctx, "negotiate", Map.of("quote_id", winner.id, "action", "offer",
+                        "offer_inr", offerInr, "pay_upfront", true,
+                        "message", "We can pay upfront by card today. Can you do "
+                                + Money.inr(Money.rupees(offerInr)) + "?"));
+            } else if (agentOffers == 1) {
+                long ours = rounds.stream().filter(r -> "AGENT".equals(r.sender)).reduce((a, b) -> b)
+                        .map(r -> r.offerPaise).orElseThrow();
+                long theirs = rounds.stream().filter(r -> "SUPPLIER".equals(r.sender)).reduce((a, b) -> b)
+                        .map(r -> r.offerPaise).orElse(winner.totalPaise);
+                long offerInr = Math.round((ours + theirs) / 2 / 100.0);
+                res = tools.call(ctx, "negotiate", Map.of("quote_id", winner.id, "action", "offer",
+                        "offer_inr", offerInr, "pay_upfront", true,
+                        "message", "Let's meet in the middle at " + Money.inr(Money.rupees(offerInr))
+                                + ", paid upfront."));
+            } else {
+                res = tools.call(ctx, "negotiate", Map.of("quote_id", winner.id, "action", "accept"));
+            }
+            if (res.pause()) return Outcome.WAITING;
+            if (res.error()) return escalate(ctx, tools, "OTHER", res.reason());
+        }
+        return escalate(ctx, tools, "OTHER", "The negotiation did not settle.");
     }
 
     private Outcome pay(ToolContext ctx, ToolCaller tools, Long orderId) {

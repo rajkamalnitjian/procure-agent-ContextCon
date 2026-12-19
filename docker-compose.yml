@@ -29,6 +29,7 @@ services:
       SHIPMENT_STEP_MS: ${SHIPMENT_STEP_MS:-20000}
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      NEGOTIATION_MODE: ${NEGOTIATION_MODE:-supplier}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
     ports:
