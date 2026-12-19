@@ -28,6 +28,10 @@ services:
       CLAUDE_FAST_MODEL: ${CLAUDE_FAST_MODEL:-claude-haiku-5-5}
       SHIPMENT_STEP_MS: ${SHIPMENT_STEP_MS:-20000}
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      NEGOTIATION_MODE: ${NEGOTIATION_MODE:-supplier}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
     ports:
       - "8080:8080"
     extra_hosts:
@@ -35,6 +39,15 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Local inbox for supplier emails (RFQs, negotiation, PO agreements). Open http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
   web:
     build: ./web

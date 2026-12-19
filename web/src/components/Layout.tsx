@@ -5,6 +5,7 @@ const links = [
   { to: '/new', label: 'New request' },
   { to: '/requests', label: 'Requests' },
   { to: '/approvals', label: 'Approvals' },
+  { to: '/supplier', label: 'Supplier inbox' },
   { to: '/orders', label: 'Orders' },
   { to: '/escalations', label: 'Escalations' },
   { to: '/policy', label: 'Policy' },

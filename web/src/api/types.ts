@@ -35,7 +35,7 @@ export interface RequestMessage {
 export interface DecisionEvent {
   id: number
   requestId: number
-  actor: 'AGENT' | 'POLICY' | 'USER' | 'SYSTEM'
+  actor: 'AGENT' | 'POLICY' | 'USER' | 'SYSTEM' | 'SUPPLIER'
   type: string
   summary: string
   reason: string | null
@@ -126,4 +126,46 @@ export interface Budget {
   limitPaise: number
   spentPaise: number
   reservedPaise: number
+}
+
+export interface Negotiation {
+  id: number
+  requestId: number
+  supplierId: number
+  quoteId: number
+  /** OPEN (supplier countered), AWAITING_SUPPLIER, AGREED or REJECTED */
+  status: string
+  startPaise: number
+  finalPaise: number | null
+}
+
+export interface NegotiationRound {
+  id: number
+  createdAt: string
+  roundNo: number
+  sender: 'AGENT' | 'SUPPLIER'
+  offerPaise: number
+  terms: string
+  message: string
+}
+
+export interface NegotiationView {
+  negotiation: Negotiation
+  supplierName: string
+  supplierEmail: string
+  item: string
+  sku: string
+  qty: number
+  paymentTerms: string
+  leadDays: number
+  rounds: NegotiationRound[]
+}
+
+export interface SupplierReplyResult {
+  negotiationId: number
+  status: string
+  supplierOfferPaise: number
+  round: number
+  finalOffer: boolean
+  message: string
 }

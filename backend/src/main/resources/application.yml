@@ -11,6 +11,12 @@ spring:
       ddl-auto: none
   flyway:
     enabled: true
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 3000
   threads:
     virtual:
       enabled: true
@@ -29,6 +35,14 @@ procure:
     fast-model: ${CLAUDE_FAST_MODEL:claude-haiku-5-5}
     max-steps: 25
     max-seconds: 180
+  mail:
+    # Sends RFQs, negotiation emails and PO agreements to suppliers over SMTP (Mailpit in docker compose)
+    enabled: ${MAIL_ENABLED:false}
+    buyer-address: ${MAIL_BUYER:procurement@acme.test}
+    buyer-name: Acme Procurement Agent
+  negotiation:
+    # supplier: a person answers offers on the Supplier Inbox page. simulated: rule-based instant replies.
+    mode: ${NEGOTIATION_MODE:supplier}
   shipments:
     simulate: true
     step-ms: ${SHIPMENT_STEP_MS:20000}

@@ -1,6 +1,6 @@
 import type {
   AppUser, ApprovalTask, Budget, DecisionEvent, EscalationTicket, OrderView, PolicyRule,
-  PurchaseOrder, PurchaseRequest, Quote, RequestMessage, Supplier,
+  NegotiationView, PurchaseOrder, PurchaseRequest, Quote, RequestMessage, Supplier, SupplierReplyResult,
 } from './types'
 
 const BASE = '/api/v1'
@@ -35,6 +35,16 @@ export const api = {
   runAgent: (id: number) => post<{ started: boolean }>(`/requests/${id}/run`),
   events: (id: number) => http<DecisionEvent[]>(`/requests/${id}/events`),
   quotes: (id: number) => http<Quote[]>(`/requests/${id}/quotes`),
+
+  negotiations: (supplierId?: number, status?: string) => {
+    const q = new URLSearchParams()
+    if (supplierId) q.set('supplierId', String(supplierId))
+    if (status) q.set('status', status)
+    const qs = q.toString()
+    return http<NegotiationView[]>(`/negotiations${qs ? `?${qs}` : ''}`)
+  },
+  supplierReply: (id: number, decision: 'ACCEPT' | 'COUNTER' | 'REJECT', counterInr: number | null, message: string) =>
+    post<SupplierReplyResult>(`/negotiations/${id}/supplier-reply`, { decision, counterInr, message }),
 
   approvals: (status?: string) => http<ApprovalTask[]>(`/approvals${status ? `?status=${status}` : ''}`),
   decide: (id: number, approverId: number, decision: 'APPROVE' | 'REJECT', comment: string) =>

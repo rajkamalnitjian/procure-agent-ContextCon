@@ -15,6 +15,7 @@ import com.procureagent.intake.IntakeService;
 import com.procureagent.intake.IntakeService.RequesterReplied;
 import com.procureagent.intake.RequestStatus;
 import com.procureagent.llm.ClaudeClient;
+import com.procureagent.negotiation.NegotiationSimulator.SupplierReplied;
 import com.procureagent.order.OrderService;
 import com.procureagent.order.PurchaseOrder;
 import org.slf4j.Logger;
@@ -81,6 +82,12 @@ public class AgentOrchestrator {
             log.info("Ignoring reply on request {}: not waiting for an answer", e.requestId());
             return;
         }
+        run(e.requestId());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onSupplierReplied(SupplierReplied e) {
         run(e.requestId());
     }
 

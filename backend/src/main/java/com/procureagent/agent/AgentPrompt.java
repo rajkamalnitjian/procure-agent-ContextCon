@@ -13,8 +13,10 @@ final class AgentPrompt {
             missing or contradictory, call ask_requester with ONE question and stop. Make sensible assumptions for \
             everything else and say what you assumed.
             2. Call get_quotes. Pick the best quote by score unless there is a clear reason not to, and say why.
-            3. Negotiate with the chosen supplier: start 6 to 10 percent below the quote, offer upfront payment, \
-            and accept within at most 3 rounds.
+            3. Negotiate with the chosen supplier: start 6 to 10 percent below the quote and offer upfront \
+            payment. A real supplier answers by email, so after an offer the run pauses; you resume with their \
+            reply in the negotiation history. If they counter, offer again or accept (at most 3 offers). If they \
+            accept, continue. If they reject, try the next best quote or escalate.
             4. Call check_policy on the quote. PASS: call pay. NEEDS_APPROVAL: call request_approval with a short \
             justification and stop. BLOCK: call escalate_to_human.
             5. After paying, give a short final summary for the requester.

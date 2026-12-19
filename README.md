@@ -28,6 +28,20 @@ Requester ──► Agent (Claude tool use) ──► Suppliers (catalog + negot
 Order lifecycle: `SUBMITTED → CLARIFYING ↔ → SOURCING → NEGOTIATING → POLICY_CHECK → (AWAITING_APPROVAL) →
 PAYING → ORDER_PLACED → DELIVERED`, or `ESCALATED` / `CANCELLED`.
 
+## Supplier negotiation (a real person replies)
+
+After the agent sends an offer, the request waits in NEGOTIATING. Open **Supplier inbox** in the app, pick the supplier, and reply: **Accept** the offer, **Counter** with your price and a message, or **Reject**. The agent resumes with your reply and can counter again (at most 3 offers) or accept. Supplier messages are treated as untrusted, so try typing a prompt injection. Set `NEGOTIATION_MODE=simulated` for instant rule-based supplier replies instead.
+
+## Supplier emails (Mailpit)
+
+`docker compose up` also starts [Mailpit](https://mailpit.axllent.org), a local inbox. Open **http://localhost:8025** to see the emails between the agent and suppliers for each request (`[PR-<id>]` in the subject):
+
+- an RFQ to every matching supplier, and each supplier's quotation
+- each negotiation round: the agent's offer and the supplier's counter, acceptance or final offer
+- the purchase order agreement (PO number, line items, agreed total, payment, terms) and the supplier's acknowledgement
+
+Nothing leaves your machine. Supplier replies are simulated. Set `MAIL_ENABLED=false` to turn emails off. Outside Docker, run Mailpit on port 1025 and start the backend with `MAIL_ENABLED=true`.
+
 ## Stack
 
 | Layer | Choice |
