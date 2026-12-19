@@ -112,11 +112,32 @@ public class AgentOrchestrator {
     }
 
     /** Runs synchronously. Public so tests and the scripted demo can drive it directly. */
-    public synchronized Outcome run(Long requestId) {
+    /** One lock per request, so a slow LLM call for one request never blocks the others. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, Object> locks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public Outcome run(Long requestId) {
+        synchronized (locks.computeIfAbsent(requestId, k -> new Object())) {
+            return runLocked(requestId);
+        }
+    }
+
+    private Outcome runLocked(Long requestId) {
+        // A run left RUNNING by a crash or restart must not block the request forever.
+        Instant stale = Instant.now().minusSeconds(claude.props().maxSeconds() + 120L);
+        for (AgentRun old : runs.findByRequestIdAndStatus(requestId, "RUNNING")) {
+            if (old.startedAt != null && old.startedAt.isBefore(stale)) {
+                log.warn("Marking stale run {} for request {} as FAILED", old.id, requestId);
+                old.status = "FAILED";
+                old.endedAt = Instant.now();
+                runs.save(old);
+            }
+        }
         if (runs.existsByRequestIdAndStatus(requestId, "RUNNING")) {
             log.info("Run already in progress for request {}", requestId);
             return Outcome.WAITING;
         }
+        log.info("Starting agent run for request {}", requestId);
         String notRunnable = whyNotRunnable(intake.get(requestId).status, orders.forRequest(requestId));
         if (notRunnable != null) {
             log.info("Not starting the agent for request {}: {}", requestId, notRunnable);
@@ -184,6 +205,8 @@ public class AgentOrchestrator {
                 result = ToolResult.error(name + " failed: " + e.getMessage());
             }
         }
+        log.info("Tool {} -> {}{}", name, result.error() ? "ERROR " : result.pause() ? "PAUSE " : "",
+                result.reason());
         AgentStep s = new AgentStep();
         s.runId = ctx.runId();
         s.seq = steps.findByRunIdOrderBySeqAsc(ctx.runId()).size() + 1;
@@ -207,6 +230,7 @@ public class AgentOrchestrator {
 
         Instant deadline = Instant.now().plus(Duration.ofSeconds(props.maxSeconds()));
         int calls = 0;
+        int emptyReplies = 0;
         while (true) {
             if (calls >= props.maxSteps() || Instant.now().isAfter(deadline)) {
                 call(ctx, "escalate_to_human", Map.of(
@@ -221,19 +245,25 @@ public class AgentOrchestrator {
             run.inputTokens += reply.usage().inputTokens();
             run.outputTokens += reply.usage().outputTokens();
             runs.save(run);
-            params.addMessage(reply);
 
             String text = reply.content().stream().map(ContentBlock::text).flatMap(java.util.Optional::stream)
                     .map(t -> t.text()).collect(Collectors.joining("\n")).trim();
             List<ToolUseBlock> uses = reply.content().stream().map(ContentBlock::toolUse)
                     .flatMap(java.util.Optional::stream).toList();
 
+            if (uses.isEmpty() && text.isEmpty()) {
+                // Nothing usable, e.g. a reasoning model spent every token thinking. Ask once more, then hand over.
+                log.warn("LLM returned no text and no tool call (stop {}), attempt {}",
+                        reply.stopReason().map(Object::toString).orElse("?"), ++emptyReplies);
+                if (emptyReplies < 2) continue;
+                return fallback(ctx, "The LLM returned no action twice");
+            }
+            params.addMessage(reply);
             if (uses.isEmpty()) {
-                if (!text.isEmpty()) {
-                    intake.addMessage(run.requestId, "AGENT", text);
-                    audit.record(run.requestId, "AGENT", "AGENT_SUMMARY", firstLine(text), text, null);
-                }
-                return Outcome.DONE;
+                intake.addMessage(run.requestId, "AGENT", text);
+                audit.record(run.requestId, "AGENT", "AGENT_SUMMARY", firstLine(text), text, null);
+                if (settled(run.requestId)) return Outcome.DONE;
+                return fallback(ctx, "The LLM stopped before the request was finished");
             }
             if (!text.isEmpty()) {
                 audit.record(run.requestId, "AGENT", "AGENT_THOUGHT", firstLine(text), text, null);
@@ -259,6 +289,21 @@ public class AgentOrchestrator {
             if (finish) return Outcome.DONE;
             params.addUserMessageOfContentBlockParams(results);
         }
+    }
+
+    /** True when the request is paid, escalated, cancelled, or waiting on a person. */
+    private boolean settled(Long requestId) {
+        RequestStatus status = intake.get(requestId).status;
+        if (status == RequestStatus.CLARIFYING) return true;
+        return whyNotRunnable(status, orders.forRequest(requestId)) != null;
+    }
+
+    /** The LLM stopped without finishing: the rule-based planner completes the request from its current state. */
+    private Outcome fallback(ToolContext ctx, String why) {
+        log.warn("{} for request {}; the scripted planner takes over", why, ctx.requestId());
+        audit.record(ctx.requestId(), "SYSTEM", "AGENT_FALLBACK",
+                why + ". The rule-based planner is finishing the request.", null, null);
+        return scripted.run(ctx, this::call);
     }
 
     private static Tool toToolDef(AgentTool t) {
