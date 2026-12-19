@@ -44,6 +44,12 @@ public class PolicyService {
 
     @Transactional
     public PolicyDecision check(DraftOrder order) {
+        return check(order, "Policy check");
+    }
+
+    /** Evaluates, stores the check and logs it under the given label, e.g. the re-check the pay step makes. */
+    @Transactional
+    public PolicyDecision check(DraftOrder order, String label) {
         PolicyDecision decision = evaluate(order);
         if (order.orderId() != null) {
             PolicyCheck c = new PolicyCheck();
@@ -53,7 +59,7 @@ public class PolicyService {
             checks.save(c);
         }
         audit.record(order.requestId(), "POLICY", "POLICY_" + decision.outcome(),
-                "Policy check on " + Money.inr(order.totalPaise()) + ": " + decision.outcome(),
+                label + " on " + Money.inr(order.totalPaise()) + ": " + decision.outcome(),
                 decision.summary(), decision.results());
         return decision;
     }
