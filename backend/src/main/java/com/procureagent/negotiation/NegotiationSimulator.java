@@ -137,7 +137,8 @@ public class NegotiationSimulator {
         saveRound(n.id, round, "AGENT", offerPaise, Map.of("payUpfront", payUpfront), agentMessage);
         emailOffer(n, s, round, offerPaise, payUpfront, agentMessage);
 
-        if (!simulated) {
+        // Suppliers found on Crustdata have no login to answer on the Supplier Inbox, so they answer by rule.
+        if (!simulated && !"CRUSTDATA".equals(s.source)) {
             n.status = AWAITING_SUPPLIER;
             negotiations.save(n);
             audit.record(n.requestId, "AGENT", "NEGOTIATION_OFFER",

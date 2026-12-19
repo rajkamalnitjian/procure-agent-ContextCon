@@ -22,7 +22,8 @@ public class EscalationController {
         this.access = access;
     }
 
-    public record Resolve(String note) {}
+    /** action: RESUME (send back to the agent with the note as guidance), CANCEL or CLOSE (default). */
+    public record Resolve(String note, String action) {}
 
     @GetMapping
     public List<EscalationTicket> list() {
@@ -31,6 +32,8 @@ public class EscalationController {
 
     @PostMapping("/{id}/resolve")
     public EscalationTicket resolve(@PathVariable Long id, @RequestBody(required = false) Resolve body) {
-        return escalations.resolve(id, body == null ? null : body.note());
+        var user = com.procureagent.auth.Auth.current();
+        return escalations.resolve(id, body == null ? null : body.action(), body == null ? null : body.note(),
+                user.name());
     }
 }

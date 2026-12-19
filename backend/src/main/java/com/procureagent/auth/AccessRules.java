@@ -38,7 +38,7 @@ public final class AccessRules {
             rule("GET", "/api/v1/approvals", STAFF),
             rule("POST", "/api/v1/approvals/\\d+/decision", EnumSet.of(MANAGER)),
             rule("GET", "/api/v1/escalations", STAFF),
-            rule("POST", "/api/v1/escalations/\\d+/resolve", EnumSet.of(FINANCE)),
+            rule("POST", "/api/v1/escalations/\\d+/resolve", EnumSet.of(FINANCE, MANAGER)),
             rule("GET", "/api/v1/(policy/rules|budgets)", STAFF),
             rule("POST", "/api/v1/policy/check", EnumSet.of(FINANCE)),
             rule("GET", "/api/v1/payments/ledger", EnumSet.of(FINANCE)),
