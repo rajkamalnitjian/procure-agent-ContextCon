@@ -42,7 +42,7 @@ test('a supplier only sees the supplier inbox and their own negotiations', async
   }
 
   await page.goto('/new')
-  await page.getByLabel('Signed in as').selectOption('7')
+  await signInAs(page, 'priya')
   await expect(page).toHaveURL(/\/supplier$/)
   const nav = page.getByRole('navigation')
   await expect(nav.getByRole('link')).toHaveText(['Supplier inbox'])
@@ -61,4 +61,44 @@ test('each role sees its own pages', async ({ page }) => {
     await signInAs(page, user as keyof typeof expected)
     await expect(page.getByRole('navigation').getByRole('link'), user).toHaveText([...links])
   }
+})
+
+test('sign-in checks the password, and the API needs the session token', async ({ request }) => {
+  const wrong = await request.post(`${API}/auth/login`, { data: { email: 'arjun@acme.test', password: 'nope-nope' } })
+  expect(wrong.status()).toBe(401)
+  expect((await request.get(`${API}/requests`)).status()).toBe(401)
+  expect((await request.get(`${API}/requests`, { headers: { Authorization: 'Bearer forged.token' } })).status()).toBe(401)
+
+  const ok = await request.post(`${API}/auth/login`, { data: { email: 'ARJUN@acme.test', password: 'demo1234' } })
+  expect(ok.status()).toBe(200)
+  const { token, user } = (await ok.json()) as { token: string; user: Record<string, unknown> }
+  expect(user.email).toBe('arjun@acme.test')
+  expect(user).not.toHaveProperty('passwordHash')
+  const me = await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+  expect((await me.json()).id).toBe(2)
+})
+
+test('a new requester can sign up, lands on New request, and can sign out', async ({ page }) => {
+  const email = `new.hire.${Date.now()}@acme.test`
+  await page.goto('/requests')
+  await expect(page).toHaveURL(/\/signin\?next=%2Frequests$/)
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByLabel('Full name').fill('New Hire')
+  await page.getByLabel('Work email').fill(email)
+  await page.getByLabel('Team').selectOption('OPS')
+  await page.getByLabel('Password', { exact: true }).fill('Str0ng!pass')
+  await page.getByLabel(/purchasing policy/).check()
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page).toHaveURL(/\/new$/)
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveText(['New request', 'Requests', 'Orders'])
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/signin/)
+  await page.goto('/signup')
+  await page.getByLabel('Full name').fill('Again')
+  await page.getByLabel('Work email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill('Str0ng!pass')
+  await page.getByLabel(/purchasing policy/).check()
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('alert')).toContainText('already exists')
 })

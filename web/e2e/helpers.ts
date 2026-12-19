@@ -2,12 +2,16 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 /** Seeded demo users (V2__seed.sql). */
 export const USERS = {
-  meera: { id: 1, costCenter: 'ENG' }, // manager of Arjun
-  arjun: { id: 2, costCenter: 'ENG' },
-  kavya: { id: 3, costCenter: 'FIN' }, // finance, owns escalations
-  rohan: { id: 4, costCenter: 'OPS' }, // manager of Neha
-  neha: { id: 5, costCenter: 'OPS' },
+  meera: { id: 1, costCenter: 'ENG', email: 'meera@acme.test' }, // manager of Arjun
+  arjun: { id: 2, costCenter: 'ENG', email: 'arjun@acme.test' },
+  kavya: { id: 3, costCenter: 'FIN', email: 'kavya@acme.test' }, // finance, owns escalations
+  rohan: { id: 4, costCenter: 'OPS', email: 'rohan@acme.test' }, // manager of Neha
+  neha: { id: 5, costCenter: 'OPS', email: 'neha@acme.test' },
+  priya: { id: 7, costCenter: 'SUPPLIER', email: 'deals@quickship.test' }, // QuickShip Tech's supplier login
 } as const
+
+/** Every seeded user gets this password on first start (DEMO_PASSWORD). */
+export const DEMO_PASSWORD = 'demo1234'
 
 export type UserKey = keyof typeof USERS
 
@@ -21,7 +25,10 @@ export const REQUESTS = {
 
 const API = '/api/v1'
 
-/** Headers that sign an API call in as one of the demo users (the app's demo sign-in). */
+/**
+ * Headers that sign an API call in as one of the demo users without a password. The backend accepts them
+ * only with AUTH_DEV_HEADER=true, which the e2e stack sets. The UI always signs in with a password.
+ */
 export const as = (user: UserKey) => ({ 'X-User-Id': String(USERS[user].id) })
 
 export interface DecisionEvent {
@@ -40,11 +47,16 @@ export interface Order {
   poNumber: string | null
 }
 
-/** Picks a user in the top-right switcher, the way a demo presenter does. */
+/** Signs out whoever is signed in, then signs in on the sign-in page and comes back to the current page. */
 export async function signInAs(page: Page, user: UserKey) {
-  const select = page.getByLabel('Signed in as')
-  await expect(select.locator(`option[value="${USERS[user].id}"]`)).toBeAttached()
-  await select.selectOption(String(USERS[user].id))
+  const here = page.url().startsWith('http') ? new URL(page.url()) : null
+  const next = here && !here.pathname.startsWith('/sign') ? here.pathname : '/'
+  if (here) await page.evaluate(() => localStorage.clear())
+  await page.goto(`/signin?next=${encodeURIComponent(next)}`)
+  await page.getByLabel('Work email').fill(USERS[user].email)
+  await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).not.toHaveURL(/\/signin/)
 }
 
 /** Submits a request from the New request page and returns its id once the detail page opens. */

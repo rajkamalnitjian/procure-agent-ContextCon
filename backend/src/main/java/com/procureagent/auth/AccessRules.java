@@ -24,6 +24,8 @@ public final class AccessRules {
     private static final Set<Role> STAFF = EnumSet.of(MANAGER, FINANCE);
 
     static final List<Rule> RULES = List.of(
+            rule("GET", "/api/v1/auth/me", EnumSet.allOf(Role.class)),
+            rule("GET", "/api/v1/users", STAFF),
             rule("GET", "/api/v1/(suppliers|products)", INTERNAL),
             rule("POST", "/api/v1/requests", EnumSet.of(REQUESTER, MANAGER)),
             rule("GET", "/api/v1/requests", INTERNAL),

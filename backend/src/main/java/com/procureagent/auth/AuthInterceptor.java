@@ -20,12 +20,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Demo sign-in and access control. The UI sends the chosen user as the X-User-Id header (or a userId query
- * parameter, for the event stream). Each API call is checked against {@link AccessRules}, then against the
+ * Sign-in check and access control. The UI sends the session token from {@link AuthController} as
+ * "Authorization: Bearer ..." (or a token query parameter, for the event stream, which can't set headers). Each API call is checked against {@link AccessRules}, then against the
  * object it touches: whose request, which supplier, which approver.
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
+    private static final Set<String> PUBLIC = Set.of("/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/google");
     private static final Pattern REQUEST = Pattern.compile("/api/v1/requests/(\\d+)(/.*)?");
     private static final Pattern ORDER = Pattern.compile("/api/v1/orders/(\\d+)");
     private static final Pattern RUN = Pattern.compile("/api/v1/runs/(\\d+)/steps");
@@ -33,6 +34,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final Pattern APPROVAL = Pattern.compile("/api/v1/approvals/(\\d+)/decision");
 
     private final AppUserRepository users;
+    private final SessionTokens tokens;
     private final Access access;
     private final IntakeService intake;
     private final PurchaseOrderRepository orders;
@@ -40,10 +42,11 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final NegotiationRepository negotiations;
     private final ApprovalTaskRepository approvals;
 
-    public AuthInterceptor(AppUserRepository users, Access access, IntakeService intake,
+    public AuthInterceptor(AppUserRepository users, SessionTokens tokens, Access access, IntakeService intake,
                            PurchaseOrderRepository orders, AgentRunRepository runs,
                            NegotiationRepository negotiations, ApprovalTaskRepository approvals) {
         this.users = users;
+        this.tokens = tokens;
         this.access = access;
         this.intake = intake;
         this.orders = orders;
@@ -57,10 +60,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         String method = req.getMethod();
         String path = req.getRequestURI();
         if ("OPTIONS".equals(method) || !path.startsWith("/api/")) return true;
-        if ("GET".equals(method) && "/api/v1/users".equals(path)) return true; // the sign-in list
+        if ("POST".equals(method) && PUBLIC.contains(path)) return true;
+        if ("GET".equals(method) && "/api/v1/auth/config".equals(path)) return true;
 
         CurrentUser user = resolve(req);
-        if (user == null) return deny(res, 401, "Sign in: pick a user (X-User-Id header)");
+        if (user == null) return deny(res, 401, "Your session has expired. Sign in again.");
 
         Set<Role> roles = AccessRules.allowed(method, path).orElse(null);
         if (roles == null || !roles.contains(user.role())) {
@@ -74,10 +78,16 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     private CurrentUser resolve(HttpServletRequest req) {
-        String raw = req.getHeader("X-User-Id");
-        if (raw == null || raw.isBlank()) raw = req.getParameter("userId");
-        if (raw == null || !raw.matches("\\d+")) return null;
-        return users.findById(Long.parseLong(raw)).map(CurrentUser::of).orElse(null);
+        String header = req.getHeader("Authorization");
+        String token = header != null && header.startsWith("Bearer ") ? header.substring(7).trim()
+                : req.getParameter("token");
+        Long id = tokens.verify(token);
+        if (id == null && tokens.devHeader()) {
+            // Test-only shortcut (AUTH_DEV_HEADER=true), used by the API e2e tests. Off by default.
+            String raw = req.getHeader("X-User-Id");
+            if (raw != null && raw.matches("\\d+")) id = Long.parseLong(raw);
+        }
+        return id == null ? null : users.findById(id).map(CurrentUser::of).orElse(null);
     }
 
     /** Returns why the user may not touch this object, or null if they may. Missing objects fall through to 404. */

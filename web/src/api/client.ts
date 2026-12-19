@@ -5,9 +5,19 @@ import type {
 
 const BASE = '/api/v1'
 
-/** The demo sign-in: the user picked in the switcher, sent with every API call. */
-export function currentUserId(): string {
-  return localStorage.getItem('userId') ?? '2'
+const TOKEN_KEY = 'procure.session'
+
+/** The session token from sign-in, sent with every API call. */
+export const session = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
+
+/** Called when the API says the session is gone (expired, or the backend restarted with a new key). */
+let onUnauthorized: () => void = () => {}
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn
 }
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
@@ -15,8 +25,13 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
   // or Spring rejects every JSON body with 415.
   const res = await fetch(BASE + path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', 'X-User-Id': currentUserId(), ...(init?.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(session.get() ? { Authorization: `Bearer ${session.get()}` } : {}),
+      ...(init?.headers ?? {}),
+    },
   })
+  if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new Error(body.error ?? `${res.status} ${res.statusText}`)
@@ -27,7 +42,18 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
   http<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers })
 
+export interface Session {
+  token: string
+  user: AppUser
+}
+
 export const api = {
+  login: (email: string, password: string) => post<Session>('/auth/login', { email, password }),
+  signup: (name: string, email: string, password: string, costCenter: string) =>
+    post<Session>('/auth/signup', { name, email, password, costCenter }),
+  me: () => http<AppUser>('/auth/me'),
+  authConfig: () => http<{ googleClientId: string }>('/auth/config'),
+  google: (credential: string, costCenter?: string) => post<Session>('/auth/google', { credential, costCenter }),
   users: () => http<AppUser[]>('/users'),
   suppliers: () => http<Supplier[]>('/suppliers'),
 
@@ -67,7 +93,7 @@ export const api = {
 
 /** Opens the live decision stream for a request. Returns a function that closes it. */
 export function streamEvents(requestId: number, onEvent: (e: DecisionEvent) => void): () => void {
-  const source = new EventSource(`${BASE}/requests/${requestId}/stream?userId=${currentUserId()}`)
+  const source = new EventSource(`${BASE}/requests/${requestId}/stream?token=${encodeURIComponent(session.get() ?? '')}`)
   source.addEventListener('decision', (msg) => onEvent(JSON.parse((msg as MessageEvent).data)))
   return () => source.close()
 }

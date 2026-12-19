@@ -29,7 +29,7 @@ public class ApprovalController {
     public record Decision(Long approverId, @Pattern(regexp = "APPROVE|REJECT") String decision,
                            String comment) {}
 
-    /** For the demo's user switcher. */
+    /** The directory of users, for managers and finance. */
     @GetMapping("/users")
     public List<AppUser> users() {
         return approvals.users();

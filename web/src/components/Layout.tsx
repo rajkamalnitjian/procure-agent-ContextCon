@@ -5,10 +5,15 @@ import { Avatar } from './Ui'
 import { useUser } from './UserContext'
 
 export function Layout() {
-  const { users, user, setUserId } = useUser()
+  const { user, loading, signOut } = useUser()
   const location = useLocation()
   const links = PAGES.filter((p) => user && p.roles.includes(user.role))
-  // Wait for the user list, then keep people on pages their role may open.
+  if (loading) return <div className="auth-loading"><span className="spinner" /> Checking your session…</div>
+  if (!user) {
+    const next = location.pathname + location.search
+    return <Navigate to={next === '/' ? '/signin' : `/signin?next=${encodeURIComponent(next)}`} replace />
+  }
+  // Keep people on pages their role may open.
   const blocked = user && !canOpen(user.role, location.pathname)
   return (
     <div className="app">
@@ -37,22 +42,14 @@ export function Layout() {
               </div>
             </div>
           )}
-          <label className="switcher">
-            Signed in as
-            <select value={user?.id ?? ''} onChange={(e) => setUserId(Number(e.target.value))}>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.role.toLowerCase()}{u.role === 'SUPPLIER' ? '' : `, ${u.costCenter}`})
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="email" title={user.email}>{user.email}</div>
+          <button className="ghost signout" onClick={signOut}>
+            <Icon name="logout" size={15} /> Sign out
+          </button>
         </div>
       </aside>
       <main>
-        {!user ? (
-          <p className="muted">Loading users…</p>
-        ) : blocked ? (
+        {blocked ? (
           <Navigate to={homeFor(user.role)} replace />
         ) : (
           <Outlet key={user.id} />

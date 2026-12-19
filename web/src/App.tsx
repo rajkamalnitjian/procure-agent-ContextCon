@@ -9,6 +9,7 @@ import { Escalations } from './pages/Escalations'
 import { NewRequest } from './pages/NewRequest'
 import { Orders } from './pages/Orders'
 import { Policy } from './pages/Policy'
+import { SignIn, SignUp } from './pages/Auth'
 import { RequestDetail } from './pages/RequestDetail'
 import { Requests } from './pages/Requests'
 
@@ -22,6 +23,8 @@ export default function App() {
     <UserProvider>
       <ToastProvider>
       <Routes>
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/signup" element={<SignUp />} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="/new" element={<NewRequest />} />
