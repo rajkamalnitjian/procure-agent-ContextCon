@@ -111,7 +111,12 @@ npm run dev
 | OpenRouter | Free models (about 50 requests a day), or paid | `LLM_BASE_URL=https://openrouter.ai/api`, `LLM_AUTH_TOKEN=<OpenRouter key>`, models `openrouter/free` |
 | Claude API | Paid per token | `ANTHROPIC_API_KEY=sk-ant-...` |
 | Ollama on your machine | Free, offline | `LLM_BASE_URL=http://host.docker.internal:11434` and `CLAUDE_AGENT_MODEL` / `CLAUDE_FAST_MODEL` set to a pulled model, e.g. `qwen3:8b` |
+| Groq | Free tier (about 8K tokens a minute, 200K a day per model) | `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_AUTH_TOKEN=<key from console.groq.com/keys>`, `CLAUDE_AGENT_MODEL=openai/gpt-oss-120b`, `CLAUDE_FAST_MODEL=openai/gpt-oss-20b`, `AGENT_MAX_SECONDS=600` |
 | Scripted | Free, no LLM | Leave both empty |
+
+Groq speaks only the OpenAI chat-completions format, so `OpenAiCompat` translates requests and replies
+(tool calls included) and the agent loop stays the same; it waits and retries when the per-minute limit is hit.
+Any other OpenAI-format server works the same way with `LLM_API_FORMAT=openai`.
 
 OpenRouter and Ollama work because both speak the Claude Messages API, tool calls included
 ([OpenRouter](https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-messages),

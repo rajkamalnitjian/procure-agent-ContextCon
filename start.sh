@@ -110,15 +110,64 @@ load_env() {
     case "$key" in *[!A-Za-z0-9_]*|'') continue ;; esac
     if [ -z "${!key+set}" ]; then export "$key=$value"; fi
   done < .env
-  if [ -n "${LLM_BASE_URL:-}" ] && [ -n "${LLM_AUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
-    info "Agent mode: ${BOLD}LLM${RESET_C} via ${LLM_BASE_URL} (${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5})"
+  if is_ollama_url "${LLM_BASE_URL:-}" && [ -z "${LLM_AUTH_TOKEN:-}" ]; then
+    check_ollama
+  elif [ -n "${LLM_BASE_URL:-}" ] && [ -n "${LLM_AUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
+    local via=${LLM_BASE_URL#*://}; via=${via%%/*}
+    info "Agent mode: ${BOLD}LLM${RESET_C} via ${via} (agent ${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5}, fast ${CLAUDE_FAST_MODEL:-claude-haiku-5-5})"
+    case "$LLM_BASE_URL" in
+      *groq.com*) info "Groq free tier: about 8K tokens a minute, so the agent may pause to wait out the limit." ;;
+    esac
   elif [ -n "${LLM_BASE_URL:-}" ]; then
-    warn "LLM_BASE_URL is set but LLM_AUTH_TOKEN is empty: add your OpenRouter key to .env, or clear LLM_BASE_URL for scripted mode"
+    case "$LLM_BASE_URL" in
+      *groq.com*) die "LLM_AUTH_TOKEN is empty: put your Groq key (gsk_...) in .env. Get one free at https://console.groq.com/keys, or clear LLM_BASE_URL for scripted mode." ;;
+      *openrouter.ai*) die "LLM_AUTH_TOKEN is empty: put your OpenRouter key in .env (https://openrouter.ai/keys), or clear LLM_BASE_URL for scripted mode." ;;
+      *) warn "LLM_BASE_URL is set but LLM_AUTH_TOKEN is empty; the backend will send no key to ${LLM_BASE_URL}" ;;
+    esac
   elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
     info "Agent mode: ${BOLD}Claude${RESET_C} (${CLAUDE_AGENT_MODEL:-claude-sonnet-5-5})"
   else
     info "Agent mode: ${BOLD}scripted${RESET_C} (no LLM key in .env; the full flow still works offline)"
   fi
+}
+
+# A local Ollama: port 11434, or a localhost / host.docker.internal address.
+is_ollama_url() {
+  case "$1" in
+    *:11434*|http://localhost*|http://127.0.0.1*|http://host.docker.internal*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Checks Ollama is running and has the configured models, then fixes the address for the mode.
+check_ollama() {
+  local host_url=${LLM_BASE_URL/host.docker.internal/localhost}
+  host_url=${host_url%/}
+  local tags_url=${host_url%/v1}
+  local agent=${CLAUDE_AGENT_MODEL:-} fast=${CLAUDE_FAST_MODEL:-}
+  [ -n "$agent" ] || die "Set CLAUDE_AGENT_MODEL in .env to an Ollama model (see: ollama list)."
+  [ -n "$fast" ] || fast=$agent
+  local tags
+  if ! tags=$(curl -fsS -m 5 "$tags_url/api/tags" 2>/dev/null); then
+    die "Ollama is not answering at $host_url. Start it (open -a Ollama, or: ollama serve), or clear LLM_BASE_URL for scripted mode."
+  fi
+  local m
+  for m in "$agent" "$fast"; do
+    # Ollama names models name:tag; a bare name means :latest.
+    case "$m" in *:*) ;; *) m="$m:latest" ;; esac
+    if ! printf '%s' "$tags" | grep -q "\"name\":\"$m\""; then
+      die "Ollama has no model '$m'. Pull it (ollama pull $m) or pick one from: ollama list"
+    fi
+  done
+  # The backend runs on the host in local mode and in a container with --docker.
+  if [ "$MODE" = docker ]; then
+    export LLM_BASE_URL=${host_url/localhost/host.docker.internal}
+    LLM_BASE_URL=${LLM_BASE_URL/127.0.0.1/host.docker.internal}
+  else
+    export LLM_BASE_URL=$host_url
+  fi
+  export CLAUDE_FAST_MODEL=$fast
+  info "Agent mode: ${BOLD}LLM${RESET_C} via local Ollama at ${LLM_BASE_URL} (agent $agent, fast $fast)"
 }
 
 find_maven() {
