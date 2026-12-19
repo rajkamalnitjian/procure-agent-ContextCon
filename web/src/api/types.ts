@@ -67,6 +67,13 @@ export interface Supplier {
   kycDone: boolean
   personality: string
   paymentTerms: string
+  source?: 'CATALOG' | 'CRUSTDATA'
+  domain?: string | null
+  linkedinUrl?: string | null
+  yearFounded?: number | null
+  headcount?: number | null
+  headquarters?: string | null
+  verificationNote?: string | null
 }
 
 export interface ApprovalTask {
@@ -109,6 +116,10 @@ export interface EscalationTicket {
   brief: string
   suggestedAction: string
   status: 'OPEN' | 'RESOLVED'
+  resolution?: 'RESUME' | 'CANCEL' | 'CLOSE' | null
+  resolutionNote?: string | null
+  resolvedBy?: string | null
+  resolvedAt?: string | null
   createdAt: string
 }
 

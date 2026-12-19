@@ -85,7 +85,8 @@ export const api = {
   order: (id: number) => http<OrderView>(`/orders/${id}`),
 
   escalations: () => http<EscalationTicket[]>('/escalations'),
-  resolveEscalation: (id: number, note: string) => post<EscalationTicket>(`/escalations/${id}/resolve`, { note }),
+  resolveEscalation: (id: number, action: 'RESUME' | 'CANCEL' | 'CLOSE', note: string) =>
+    post<EscalationTicket>(`/escalations/${id}/resolve`, { action, note }),
 
   rules: () => http<PolicyRule[]>('/policy/rules'),
   budgets: () => http<Budget[]>('/budgets'),

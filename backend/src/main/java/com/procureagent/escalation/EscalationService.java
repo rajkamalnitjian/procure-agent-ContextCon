@@ -23,13 +23,15 @@ public class EscalationService {
     private final IntakeService intake;
     private final AuditService audit;
     private final ClaudeClient claude;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     public EscalationService(EscalationTicketRepository tickets, IntakeService intake, AuditService audit,
-                             ClaudeClient claude) {
+                             ClaudeClient claude, org.springframework.context.ApplicationEventPublisher events) {
         this.tickets = tickets;
         this.intake = intake;
         this.audit = audit;
         this.claude = claude;
+        this.events = events;
     }
 
     public List<EscalationTicket> list() {
@@ -70,12 +72,58 @@ public class EscalationService {
         return t;
     }
 
+    /** A person closed an escalation; RESUME re-runs the agent once the transaction commits. */
+    public record EscalationResolved(Long requestId, Long ticketId, String action) {}
+
+    /**
+     * Closes a ticket and moves the request to an end state the requester can see:
+     * RESUME sends it back to the agent with the person's guidance, CANCEL cancels it,
+     * CLOSE records that it was handled outside the agent.
+     */
     @Transactional
-    public EscalationTicket resolve(Long id, String note) {
+    public EscalationTicket resolve(Long id, String action, String note, String resolvedBy) {
         EscalationTicket t = tickets.findById(id).orElseThrow(() -> new NotFoundException("Escalation", id));
+        if (!"OPEN".equals(t.status)) throw new IllegalStateException("Escalation " + id + " is already resolved");
+        String a = action == null || action.isBlank() ? "CLOSE" : action.trim().toUpperCase();
+        if (!java.util.Set.of("RESUME", "CANCEL", "CLOSE").contains(a)) {
+            throw new IllegalArgumentException("action must be RESUME, CANCEL or CLOSE");
+        }
+        String n = note == null ? "" : note.trim();
+        if ("RESUME".equals(a) && n.isEmpty()) {
+            throw new IllegalArgumentException("Say what the agent should do differently when sending it back");
+        }
         t.status = "RESOLVED";
+        t.resolution = a;
+        t.resolutionNote = n.isEmpty() ? null : n;
+        t.resolvedBy = resolvedBy;
+        t.resolvedAt = java.time.Instant.now();
         tickets.save(t);
-        audit.record(t.requestId, "USER", "ESCALATION_RESOLVED", "Escalation resolved", note, Map.of("ticketId", id));
+
+        String who = resolvedBy == null ? "A reviewer" : resolvedBy;
+        switch (a) {
+            case "RESUME" -> {
+                // The guidance goes in as a requester message, so both the LLM and the rule-based planner read it.
+                intake.addMessage(t.requestId, "USER", "Guidance from " + who + ": " + n);
+                intake.clearSpec(t.requestId);
+                intake.setStatus(t.requestId, RequestStatus.SUBMITTED);
+                audit.record(t.requestId, "USER", "ESCALATION_RESOLVED", who + " sent the request back to the agent",
+                        n, Map.of("ticketId", id, "action", a));
+            }
+            case "CANCEL" -> {
+                intake.setStatus(t.requestId, RequestStatus.CANCELLED);
+                intake.addMessage(t.requestId, "AGENT", "This request was cancelled by " + who
+                        + (n.isEmpty() ? "." : ": " + n));
+                audit.record(t.requestId, "USER", "ESCALATION_RESOLVED", who + " cancelled the request",
+                        n.isEmpty() ? null : n, Map.of("ticketId", id, "action", a));
+            }
+            default -> {
+                intake.addMessage(t.requestId, "AGENT", who + " is handling this request directly"
+                        + (n.isEmpty() ? "." : ": " + n));
+                audit.record(t.requestId, "USER", "ESCALATION_RESOLVED", who + " is handling it outside the agent",
+                        n.isEmpty() ? null : n, Map.of("ticketId", id, "action", a));
+            }
+        }
+        events.publishEvent(new EscalationResolved(t.requestId, id, a));
         return t;
     }
 }

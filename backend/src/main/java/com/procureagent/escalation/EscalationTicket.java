@@ -19,4 +19,13 @@ public class EscalationTicket extends BaseEntity {
     public String status;
     @Column(name = "assignee_id")
     public Long assigneeId;
+
+    /** RESUME (sent back to the agent with guidance), CANCEL (request cancelled) or CLOSE (handled outside). */
+    public String resolution;
+    @Column(name = "resolution_note")
+    public String resolutionNote;
+    @Column(name = "resolved_by")
+    public String resolvedBy;
+    @Column(name = "resolved_at")
+    public java.time.Instant resolvedAt;
 }

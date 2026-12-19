@@ -79,6 +79,14 @@ public class IntakeService {
         return requests.save(r);
     }
 
+    /** Forgets the parsed spec, so the next agent run reads the request (and any new guidance) again. */
+    @Transactional
+    public PurchaseRequest clearSpec(Long id) {
+        PurchaseRequest r = get(id);
+        r.parsedSpec = null;
+        return requests.save(r);
+    }
+
     @Transactional
     public PurchaseRequest setStatus(Long id, RequestStatus status) {
         PurchaseRequest r = get(id);

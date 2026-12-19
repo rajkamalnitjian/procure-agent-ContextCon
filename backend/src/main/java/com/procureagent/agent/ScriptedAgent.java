@@ -66,6 +66,18 @@ public class ScriptedAgent {
         } else {
             spec = Json.readMap(r.parsedSpec);
         }
+        long answers = intake.messages(r.id).stream().filter(m -> "USER".equals(m.sender)).count();
+        if (spec.get("category") == null && answers > 1) {
+            // Asked once and still no supported item: a person decides instead of asking in a loop.
+            tools.call(ctx, "escalate_to_human", Map.of(
+                    "reason_code", "UNCLEAR_REQUEST",
+                    "what_blocked", "After one clarifying question the item still does not match a supported "
+                            + "category (laptops, monitors, furniture, servers, network gear, peripherals, cloud "
+                            + "credits or software). Request: \"" + r.rawText + "\"",
+                    "suggested_action", "Buy it outside the agent and close this, cancel the request, or send it "
+                            + "back with a supported category."));
+            return Outcome.DONE;
+        }
         if (spec.get("category") == null) {
             tools.call(ctx, "ask_requester", Map.of("question",
                     "What kind of item do you need: laptops, monitors, furniture, servers, network gear, "

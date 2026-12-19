@@ -39,6 +39,9 @@ export default defineConfig({
           ANTHROPIC_API_KEY: '',
           LLM_BASE_URL: '',
           LLM_AUTH_TOKEN: '',
+          // Catalog suppliers only, so results are fixed and no Crustdata credits are spent
+          CRUSTDATA_API_KEY: '',
+          CRUSTDATA_SNAPSHOTS: 'false',
           NEGOTIATION_MODE: 'simulated',
           MAIL_ENABLED: 'false',
           SHIPMENT_STEP_MS: '1500',

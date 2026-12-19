@@ -42,4 +42,24 @@ class ScriptedParserTest {
         Map<String, Object> spec = ScriptedParser.parse("We need 5 of the usual things asap", TODAY);
         assertThat(spec.get("category")).isNull();
     }
+
+    @Test
+    void vagueRequestPlusAnswerBuysFiveChairs() {
+        Map<String, Object> spec = ScriptedParser.parse("We need 5 of the usual things asap. ergonomic chairs", TODAY);
+        assertThat(spec.get("category")).isEqualTo("FURNITURE");
+        assertThat(spec.get("qty")).isEqualTo(5);
+        assertThat(spec.get("requirements")).isEqualTo(Map.of("item", "chair"));
+    }
+
+    @Test
+    void itemRequirementPicksChairsOverCheaperDesks() {
+        var desk = new com.procureagent.catalog.Product();
+        desk.name = "Fixed office desk 120cm";
+        desk.specs = "{\"width_cm\": 120}";
+        var chair = new com.procureagent.catalog.Product();
+        chair.name = "Ergonomic office chair, mesh back";
+        chair.specs = "{\"adjustable_arms\": true}";
+        assertThat(com.procureagent.catalog.CatalogService.matches(desk, Map.of("item", "chair"))).isFalse();
+        assertThat(com.procureagent.catalog.CatalogService.matches(chair, Map.of("item", "chair"))).isTrue();
+    }
 }

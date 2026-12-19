@@ -133,6 +133,9 @@ public class CatalogService {
             q.scoreBreakdown = Json.write(sc.breakdown());
             q.winner = i == 0;
             q.reason = explain(sc, i == 0, scored);
+            if ("CRUSTDATA".equals(s.source) && s.verificationNote != null) {
+                q.reason += " " + s.verificationNote + ". Quote simulated from the live market price.";
+            }
             saved.add(quotes.save(q));
             emailRfqAndQuote(q, s, p, neededBy);
         }
@@ -196,11 +199,12 @@ public class CatalogService {
         return sb.toString();
     }
 
-    static boolean matches(Product p, Map<String, Object> requirements) {
+    public static boolean matches(Product p, Map<String, Object> requirements) {
         if (requirements == null || requirements.isEmpty()) return true;
         Map<String, Object> specs = Json.readMap(p.specs);
         for (var req : requirements.entrySet()) {
-            Object have = specs.get(req.getKey());
+            // "item" names the kind of product within a category, e.g. chair vs desk in FURNITURE
+            Object have = "item".equals(req.getKey()) ? p.name : specs.get(req.getKey());
             Object want = req.getValue();
             if (want == null) continue;
             if (have == null) return false;

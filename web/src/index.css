@@ -326,3 +326,38 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .gsi { width: 100%; min-height: 44px; display: flex; justify-content: center; }
 .or { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: 0.8rem; margin: 1.1rem 0 0.2rem; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+/* Evidence behind a decision */
+.evidence { margin-top: 0.4rem; overflow-x: auto; max-width: 100%; }
+.link-button { background: none; border: 0; padding: 0; color: var(--accent); font-size: 0.8rem; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.ev-table { width: 100%; font-size: 0.8rem; margin-top: 0.4rem; }
+.ev-table th, .ev-table td { padding: 0.25rem 0.4rem; }
+.ev-list { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.8rem; line-height: 1.5; }
+.ev-list a, .ev-table a { color: var(--accent); }
+.ev-pass { color: var(--good); }
+.ev-fail { color: var(--bad, #b91c1c); }
+.ev-source { color: var(--muted); font-size: 0.75rem; margin: 0.35rem 0 0; }
+.ev-kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; font-size: 0.78rem; margin: 0.4rem 0 0; }
+.ev-kv > div { display: contents; }
+.ev-kv dt { color: var(--muted); }
+.ev-kv dd { margin: 0; word-break: break-word; }
+.timeline .reason { white-space: pre-line; }
+.timeline .ev-list li { padding: 0; animation: none; }
+.timeline .ev-list li::before { content: none; }
+
+/* Rendered markdown (agent text, escalation briefs) */
+.md p { margin: 0 0 0.5rem; }
+.md p:last-child, .md ul:last-child, .md ol:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0 0 0.5rem; padding-left: 1.25rem; }
+.md li { margin: 0.1rem 0; }
+.md code { font-size: 0.85em; background: var(--line-2); padding: 0 0.25rem; border-radius: 4px; }
+.timeline .md li { padding: 0; animation: none; border: 0; }
+.timeline .md li::before { display: none; }
+.bubble .md { white-space: normal; }
+.brief.md { white-space: normal; }
+.resolve-box { margin-top: 0.9rem; display: grid; gap: 0.6rem; }
+.resolve-box textarea { width: 100%; min-height: 4.2rem; font: inherit; padding: 0.6rem 0.75rem; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel); color: inherit; resize: vertical; }
+.resolve-box .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.resolution { margin-top: 0.8rem; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--line-2); font-size: 0.9rem; }

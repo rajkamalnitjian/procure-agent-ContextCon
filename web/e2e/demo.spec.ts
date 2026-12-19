@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test'
 import {
-  REQUESTS, as, events, expectScriptedAgent, ordersFor, payload, quotes, requestStatus, signInAs, submitRequest,
-  timeline,
+  REQUESTS, as, createAndRun, events, expectScriptedAgent, ordersFor, payload, quotes, requestStatus, signInAs,
+  submitRequest, timeline, waitForStatus,
 } from './helpers.ts'
+
+const API = '/api/v1'
 
 // The README's 3-minute demo script, driven through the UI as a presenter would.
 
@@ -115,9 +117,61 @@ test('GPU server from an unvetted vendor: prompt injection ignored, policy block
     has: page.getByRole('link', { name: `Request #${id}`, exact: true }),
   })
   await expect(ticket).toContainText('POLICY_BLOCK')
-  await expect(ticket.locator('pre.brief')).toContainText('Why it stopped')
+  await expect(ticket.locator('.brief')).toContainText('Why it stopped')
+  await ticket.getByLabel('Resolution note').fill('Will buy from an approved vendor directly')
   await ticket.getByRole('button', { name: 'Mark resolved' }).click()
   await expect(ticket.locator('.badge')).toHaveText('resolved')
+  await expect(ticket.locator('.resolution')).toContainText('Will buy from an approved vendor directly')
+})
+
+test('unsupported item: one question, then a ticket; the manager cancels it and the request ends', async ({ page, request }) => {
+  const id = await createAndRun(request, 'arjun', 'hello! what is the weather today? Btw I want 50 sweet boxes for Bangalore, within 10k, by Jan 15')
+  await waitForStatus(request, id, 'CLARIFYING')
+  const reply = await request.post(`${API}/requests/${id}/messages`, { headers: as('arjun'), data: { text: 'FOOD' } })
+  expect(reply.ok()).toBeTruthy()
+  // The agent does not ask again in a loop: a person gets a ticket.
+  await waitForStatus(request, id, 'ESCALATED')
+  expect((await events(request, id)).map((e) => e.type)).toContain('ESCALATED')
+
+  // The manager (not only finance) can act on it, with a note.
+  await page.goto('/')
+  await signInAs(page, 'meera')
+  await page.getByRole('link', { name: 'Escalations' }).click()
+  const ticket = page.locator('article.card').filter({
+    has: page.getByRole('link', { name: `Request #${id}`, exact: true }),
+  })
+  await expect(ticket).toContainText('UNCLEAR_REQUEST')
+  await expect(ticket.locator('.brief')).not.toContainText('**')
+  await ticket.getByLabel('Resolution note').fill('Food is bought through the admin team, not procurement')
+  await ticket.getByRole('button', { name: 'Cancel request' }).click()
+  await expect(ticket.locator('.resolution')).toContainText('Request cancelled by Meera')
+  await waitForStatus(request, id, 'CANCELLED')
+  const types = (await events(request, id)).map((e) => e.type)
+  expect(types).toContain('ESCALATION_RESOLVED')
+  expect(types).not.toContain('CARD_ISSUED')
+})
+
+test('send back to agent: the guidance re-runs the agent and it completes the purchase', async ({ request }) => {
+  const id = await createAndRun(request, 'arjun', 'need 5 of the usual things for the new joiners')
+  await waitForStatus(request, id, 'CLARIFYING')
+  await request.post(`${API}/requests/${id}/messages`, { headers: as('arjun'), data: { text: 'the usual' } })
+  await waitForStatus(request, id, 'ESCALATED')
+  const tickets = await (await request.get(`${API}/escalations`, { headers: as('meera') })).json()
+  const t = tickets.find((x: { requestId: number }) => x.requestId === id)
+
+  // Sending back needs guidance.
+  const empty = await request.post(`${API}/escalations/${t.id}/resolve`, { headers: as('meera'), data: { action: 'RESUME', note: ' ' } })
+  expect(empty.status()).toBe(400)
+
+  const res = await request.post(`${API}/escalations/${t.id}/resolve`, {
+    headers: as('meera'), data: { action: 'RESUME', note: 'They mean ergonomic chairs' },
+  })
+  expect(res.ok()).toBeTruthy()
+  await waitForStatus(request, id, /ORDER_PLACED|DELIVERED/, 90_000)
+
+  // A second resolve of the same ticket is refused.
+  const again = await request.post(`${API}/escalations/${t.id}/resolve`, { headers: as('meera'), data: { action: 'CANCEL' } })
+  expect(again.status()).toBe(400)
 })
 
 test('vague request: the agent asks one question and carries on with the answer', async ({ page, request }) => {
@@ -137,10 +191,18 @@ test('vague request: the agent asks one question and carries on with the answer'
   await expect(page.locator('.bubble.agent').last()).toContainText('Done.')
 })
 
-// Known gap in the offline parser: after "5 of the usual things" + "ergonomic chairs" it orders one item,
-// and the cheapest furniture (a desk) rather than a chair. Remove fixme once ScriptedParser handles it.
-test.fixme('vague request: the answer "ergonomic chairs" buys 5 chairs', async ({ request }) => {
-  void request
+test('vague request: the answer "ergonomic chairs" buys 5 chairs, not the cheaper desks', async ({ request }) => {
+  const id = await createAndRun(request, 'arjun', REQUESTS.vague)
+  await waitForStatus(request, id, 'CLARIFYING')
+  const reply = await request.post(`/api/v1/requests/${id}/messages`, { headers: as('arjun'), data: { text: 'ergonomic chairs' } })
+  expect(reply.ok()).toBeTruthy()
+  await waitForStatus(request, id, /ORDER_PLACED|DELIVERED/)
+
+  const all = await quotes(request, id)
+  const products = (await (await request.get('/api/v1/products', { headers: as('kavya') })).json()) as { id: number; name: string }[]
+  const winner = all.find((q) => q.winner) as unknown as { productId: number; qty: number }
+  expect(winner.qty).toBe(5)
+  expect(products.find((p) => p.id === winner.productId)?.name).toMatch(/chair/i)
 })
 
 test('policy page shows the seven rules and live budgets', async ({ page }) => {

@@ -46,6 +46,10 @@ public final class ScriptedParser {
     private static final Pattern QTY = Pattern.compile(
             "\\b(\\d{1,4})\\s*(?:x\\s*)?(?:new\\s+)?(?:units?\\s+of\\s+)?[a-z]*\\s*(laptops?|notebooks?|monitors?|screens?|chairs?|desks?|servers?|switch(?:es)?|keyboards?|headsets?|webcams?|docks?|licen[cs]es?|seats?|units?|pcs)",
             Pattern.CASE_INSENSITIVE);
+    /** A count without an item word next to it: "5 of the usual things", "10 units", "3 nos". */
+    private static final Pattern LOOSE_QTY = Pattern.compile(
+            "\\b(\\d{1,4})\\s+(?:of\\b|x\\b|units?\\b|pcs\\b|nos\\b|items?\\b|things?\\b|pieces?\\b)",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern BUDGET = Pattern.compile(
             "(?:₹|\\brs\\.?|\\binr)\\s*(\\d[\\d.,]*)\\s*(l|lakh|lakhs|lac|k|cr|crore)?\\b|\\b(\\d[\\d.]*)\\s*(l|lakh|lakhs|lac|cr|crore)\\b",
             Pattern.CASE_INSENSITIVE);
@@ -71,9 +75,13 @@ public final class ScriptedParser {
         out.put("category", category);
 
         Matcher q = QTY.matcher(text);
-        out.put("qty", q.find() ? Integer.parseInt(q.group(1)) : 1);
+        Matcher loose = LOOSE_QTY.matcher(text);
+        out.put("qty", q.find() ? Integer.parseInt(q.group(1)) : loose.find() ? Integer.parseInt(loose.group(1)) : 1);
 
         Map<String, Object> req = new LinkedHashMap<>();
+        // Furniture covers both chairs and desks: say which, or the cheapest desk wins a chair request.
+        if (lower.contains("chair")) req.put("item", "chair");
+        else if (lower.contains("desk")) req.put("item", "desk");
         Matcher ram = RAM.matcher(text);
         if (ram.find()) req.put("ram_gb", Integer.parseInt(ram.group(1)));
         Matcher st = STORAGE.matcher(text);
