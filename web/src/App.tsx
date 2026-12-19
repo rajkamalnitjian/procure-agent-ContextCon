@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { ToastProvider } from './components/Toast'
 import { UserProvider, useUser } from './components/UserContext'
 import { homeFor } from './auth/access'
 import { Approvals } from './pages/Approvals'
@@ -19,6 +20,7 @@ function Home() {
 export default function App() {
   return (
     <UserProvider>
+      <ToastProvider>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Home />} />
@@ -32,6 +34,7 @@ export default function App() {
           <Route path="/policy" element={<Policy />} />
         </Route>
       </Routes>
+      </ToastProvider>
     </UserProvider>
   )
 }
